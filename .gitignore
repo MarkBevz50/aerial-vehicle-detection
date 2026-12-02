@@ -16,3 +16,6 @@ __pycache__/
 # Model weights: downloaded auto-labelling models are ignored, the shipped tiny detector is tracked
 *.pt
 !weights/*.pt
+
+# Candidate clips for extra eval data (rule 4), not part of the dataset
+Data_Candidates/
