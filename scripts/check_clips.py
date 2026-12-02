@@ -81,13 +81,22 @@ def main() -> None:
             print(f"  - {e}", file=sys.stderr)
         sys.exit(1)
 
-    hdr = f"{'clip':5} {'file':9} {'pexels_id':>9} {'role':5} {'resolution':>10} {'fps':>6} {'dur_s':>6} {'frames':>6} codec"
+    hdr = (f"{'clip':5} {'file':9} {'pexels_id':>9} {'role':5} {'resolution':>10} {'fps':>6} {'dur_s':>6} "
+           f"{'frames':>6} {'used_s':>11} codec")
     print(hdr)
     print("-" * len(hdr))
+    bad_trim = []
     for name, c in cfg["clips"].items():
         m = probe(raw_dir / c["file"])
+        start, end = float(c.get("start_s", 0.0)), float(c.get("end_s", m["duration"]))
+        if not 0 <= start < end <= m["duration"] + 1e-3:
+            bad_trim.append(f"{name}: trim {start}-{end}s outside 0-{m['duration']:.2f}s")
+        used = f"{start:g}-{end:.1f}" if ("start_s" in c or "end_s" in c) else "all"
         print(f"{name:5} {c['file']:9} {c['pexels_id']:>9} {c['role']:5} "
-              f"{m['width']}x{m['height']:<5}{m['fps']:>6.2f} {m['duration']:>6.1f} {m['frames']:>6} {m['codec']}")
+              f"{m['width']}x{m['height']:<5}{m['fps']:>6.2f} {m['duration']:>6.1f} {m['frames']:>6} "
+              f"{used:>11} {m['codec']}")
+    if bad_trim:
+        sys.exit("ERROR: " + "; ".join(bad_trim))
     print(f"\nOK: {len(cfg['clips'])} clips validated in {time.perf_counter() - t0:.1f}s")
 
 

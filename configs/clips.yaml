@@ -1,6 +1,7 @@
 # Single source of truth: raw video file -> Pexels ID -> role.
 # Raw files live in raw_dir (read-only, git-ignored). Checked by scripts/check_clips.py.
 # Roles: train | val | eval. Split is by clip, never by frame.
+# Optional start_s / end_s trim the clip (seconds of the source video); frames outside are never used.
 raw_dir: Data_Raw
 
 clips:
@@ -11,7 +12,7 @@ clips:
   B:
     file: B.mp4
     pexels_id: 5382494
-    role: train
+    role: val
   C:
     file: C.mp4
     pexels_id: 8457857
@@ -19,8 +20,15 @@ clips:
   D:
     file: D.mp4
     pexels_id: 3405804
-    role: val
+    role: train
   eval:
     file: eval.mp4
     pexels_id: 32179597
     role: eval
+  eval2:
+    file: eval2.mp4
+    pexels_id: 39626813
+    url: https://www.pexels.com/video/aerial-view-of-highway-with-minimal-traffic-39626813/
+    role: eval
+    start_s: 0.0
+    end_s: 12.0

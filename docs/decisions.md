@@ -103,3 +103,73 @@ does not depend on recall: visually the whole clip is a low-altitude, near-nadir
 is ~150-400 px long. A car at 200 m would be ~59 px (f_px = 2643 for 2160x3840). So the eval clip
 cannot provide 200-400 m data. Per hard rule 4 an additional eval clip is required and must be documented.
 This check was used for data coverage only; it did not influence any model or labelling setting.
+
+## 2026-12-02 — Range coverage of all clips (`scripts/range_check.py`)
+
+COCO yolo11x + SAHI (1280, overlap 0.2, conf 0.3), 30 evenly spaced frames per clip, classes
+car/truck/bus/motorcycle. Counts are a lower bound (COCO misses many top-down vehicles) and include
+some false positives; they were used for data coverage only.
+
+| Clip | Boxes | 0-200 m | 200-400 m | >400 m | Frames with 200-400 m |
+|---|---|---|---|---|---|
+| A | 203 | 4 | 192 | 7 | 30/30 |
+| B | 206 | 61 | 91 | 54 | 30/30 |
+| C | 736 | 433 | 297 | 6 | 27/30 |
+| D | 595 | 583 | 12 | 0 | 11/30 |
+| eval | 20 | 20 | 0 | 0 | 0/30 |
+| Candidate_A (1080p) | 126 | 39 | 49 | 38 | 24/30 |
+| Candidate_B (4K) | 718 | 233 | 284 | 201 | 30/30 |
+
+## 2026-12-02 — Extra eval clip `eval2` (hard rule 4) — resolves the OPEN item above
+
+**What.** Added Pexels 39626813 (https://www.pexels.com/video/aerial-view-of-highway-with-minimal-traffic-39626813/),
+3840x2160, 59.94 fps, trimmed to 0-12 s, as `eval2` with role eval (`Data_Raw/eval2.mp4`). 60 frames at 5 fps.
+
+**Why.** Rule 4: both range bands must have eval data, and the original eval clip has 0 vehicles at 200-400 m
+(low-altitude near-nadir shot, every vehicle ~150-400 px long). The clip was chosen **by range coverage only**
+(table above), not by any detector results or metrics. Trim to 12 s keeps eval labelling effort bounded while
+still covering the 200-400 m band in every checked frame.
+
+**Alternatives.** Candidate_A (Pexels 1080p highway clip): fewer vehicles, soft/re-encoded image,
+200-400 m vehicles in 24/30 frames only. Using the untrimmed 23 s clip: ~2x eval labelling for the same scenes.
+
+## 2026-12-02 — Validation clip changed from D to B
+
+**What.** New split: train = A, C, D; val = B; eval = eval + eval2. Previously val = D.
+
+**Why.** Checkpoint and confidence threshold are chosen on val, so val must cover both bands.
+D has 583 / 12 boxes at 0-200 / 200-400 m (200-400 m in 11/30 frames); B has 61 / 91 (both bands in every frame).
+Decided on train-side coverage only (no eval data involved).
+
+**Alternatives.** Keep D (val metrics for 200-400 m would rest on a dozen boxes); val = C (most data in both bands,
+but removing it from train costs the largest share of training vehicles).
+
+## 2026-12-02 — Class definition
+
+**What.** `vehicle` = car, van, truck, bus, auto-rickshaw. Motorcycles and bicycles are **not** vehicles.
+Applies to labelling of all clips (train, val, eval).
+
+**Why.** The distance formula assumes a car-size object (L = 4.5 m); a 2 m motorcycle would be placed at
+roughly double its true distance. At 200-400 m motorcycles are only a few pixels long and cannot be labelled
+consistently. Auto-rickshaws (common in eval2) are car-size and drive in the same lanes.
+
+**Note.** The range-coverage numbers above still include COCO `motorcycle`; they were a coverage check only
+and the band conclusions do not depend on it.
+
+**Alternatives.** COCO-style car/truck/bus/motorcycle (inconsistent with the distance model);
+cars only (drops trucks/buses that are clearly vehicles).
+
+## 2026-12-02 — Oblique foreshortening: no correction
+
+**What.** Distance stays `d = L_car * f_px / L_px` with `L_px` = longer box side; no viewing-angle correction.
+
+**Consequence.** In oblique clips (A, B, C, eval2) a car seen end-on is foreshortened: at ~20-30 deg depression
+its distance is overestimated ~1.4-1.8x (worst case ~2.5x at grazing angles, when the car width becomes the
+longer box side). The 200-400 m band therefore contains some nearer vehicles, and its metrics are likely
+**optimistic**. The near-nadir `eval` clip is not affected.
+
+**Why.** A proper fix needs camera tilt and height per clip (not available from Pexels metadata) and is out of
+the time budget.
+
+**Fix (What next).** Ground-plane geometry: estimate camera tilt/height (e.g. from the horizon or lane widths)
+and compute distance from the box's ground contact point instead of its size.

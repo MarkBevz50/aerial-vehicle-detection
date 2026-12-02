@@ -1,6 +1,8 @@
 """Extract frames from the raw clips at a fixed sampling rate (by timestamp), native resolution.
 
-For target times t_k = k / fps (t_k < duration) the source frame is round(t_k * native_fps).
+For target times t_k = start_s + k / fps (t_k < end_s, default: whole clip) the source frame is
+round(t_k * native_fps). start_s / end_s come from configs/clips.yaml (optional trim).
+timestamp_s in the manifest is relative to start_s (time within the used segment).
 Output: data/frames/<clip>/<clip>_<frame_idx:05d>.jpg and data/frames/manifest.csv.
 Re-running a clip deletes its old JPGs first (derived data).
 
@@ -19,18 +21,22 @@ MANIFEST_COLS = ["clip", "role", "frame_idx", "src_frame_idx", "timestamp_s", "p
                  "W", "H", "extract_fps", "native_fps"]
 
 
-def extract_clip(video: Path, out_dir: Path, clip: str, fps: float, quality: int) -> list[dict]:
+def extract_clip(video: Path, out_dir: Path, clip: str, fps: float, quality: int,
+                 start_s: float = 0.0, end_s: float | None = None) -> list[dict]:
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         raise RuntimeError(f"cannot open {video}")
     native_fps = cap.get(cv2.CAP_PROP_FPS)
     n_src = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     duration = n_src / native_fps
+    end_s = duration if end_s is None else min(end_s, duration)
+    if not 0 <= start_s < end_s:
+        raise SystemExit(f"ERROR {clip}: bad trim start_s={start_s}, end_s={end_s} (duration {duration:.2f}s)")
 
     # Source frame index for every target timestamp (deduplicated, in range).
     targets, k = {}, 0
-    while k / fps < duration:
-        src = round(k / fps * native_fps)
+    while start_s + k / fps < end_s:
+        src = round((start_s + k / fps) * native_fps)
         if src < n_src and src not in targets:
             targets[src] = k / fps
         k += 1
@@ -90,12 +96,14 @@ def main() -> None:
     for name in names:
         c = cfg["clips"][name]
         t0 = time.perf_counter()
-        rows = extract_clip(raw_dir / c["file"], args.out / name, name, args.fps, args.quality)
+        rows = extract_clip(raw_dir / c["file"], args.out / name, name, args.fps, args.quality,
+                            float(c.get("start_s", 0.0)), c.get("end_s"))
         for r in rows:
             r["role"] = c["role"]
         size_mb = sum((args.out / name / Path(r["path"]).name).stat().st_size for r in rows) / 1e6
+        trim = f"  trim {c.get('start_s', 0)}-{c['end_s']}s" if "end_s" in c or "start_s" in c else ""
         print(f"{name:5} {c['role']:5} {len(rows):4d} frames  {rows[0]['W']}x{rows[0]['H']}  "
-              f"{size_mb:7.1f} MB  {time.perf_counter() - t0:5.1f}s")
+              f"{size_mb:7.1f} MB  {time.perf_counter() - t0:5.1f}s{trim}")
         new_rows += rows
 
     all_rows = sorted(kept + new_rows, key=lambda r: (r["clip"], int(r["frame_idx"])))
