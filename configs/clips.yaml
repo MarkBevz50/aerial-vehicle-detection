@@ -1,0 +1,26 @@
+# Single source of truth: raw video file -> Pexels ID -> role.
+# Raw files live in raw_dir (read-only, git-ignored). Checked by scripts/check_clips.py.
+# Roles: train | val | eval. Split is by clip, never by frame.
+raw_dir: Data_Raw
+
+clips:
+  A:
+    file: A.mp4
+    pexels_id: 8968356
+    role: train
+  B:
+    file: B.mp4
+    pexels_id: 5382494
+    role: train
+  C:
+    file: C.mp4
+    pexels_id: 8457857
+    role: train
+  D:
+    file: D.mp4
+    pexels_id: 3405804
+    role: val
+  eval:
+    file: eval.mp4
+    pexels_id: 32179597
+    role: eval

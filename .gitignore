@@ -1,0 +1,18 @@
+# Raw and derived data (large, reproducible from scripts)
+Data_Raw/
+data/
+runs/
+
+# Environments
+.venv/
+.venv-ls/
+__pycache__/
+*.py[cod]
+
+# Videos: only small demo clips under docs/ are tracked
+*.mp4
+!docs/**/*.mp4
+
+# Model weights: downloaded auto-labelling models are ignored, the shipped tiny detector is tracked
+*.pt
+!weights/*.pt
