@@ -65,6 +65,7 @@ jsonpatch==1.48
 jsonpointer==3.12
 kernels==0.19.1
 kiwisolver==1.5.1
+lap==0.5.14
 lazy-loader==0.6
 markdown-it-py==4.3.0
 MarkupSafe==3.0.3

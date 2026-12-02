@@ -19,3 +19,13 @@ __pycache__/
 
 # Candidate clips for extra eval data (rule 4), not part of the dataset
 Data_Candidates/
+
+# Auto-label pilot overlays: only 6 representative figures + counts are tracked
+docs/figures/autolabel_pilot/*
+!docs/figures/autolabel_pilot/counts.md
+!docs/figures/autolabel_pilot/A_00041_full.jpg
+!docs/figures/autolabel_pilot/A_00041_far.jpg
+!docs/figures/autolabel_pilot/B_00067_full.jpg
+!docs/figures/autolabel_pilot/B_00067_far.jpg
+!docs/figures/autolabel_pilot/D_00052_full.jpg
+!docs/figures/autolabel_pilot/D_00052_far.jpg

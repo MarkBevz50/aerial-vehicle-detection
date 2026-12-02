@@ -85,7 +85,7 @@ per-clip FOV from EXIF/drone model (not available for Pexels downloads).
 ## 2026-12-02 — Frame extraction
 
 **What.** All clips sampled at 5 fps by timestamp (`src = round(k / 5 * native_fps)`), native resolution,
-JPEG q95, sequential decode (exact frame indices). 615 frames, 1.13 GB (`data/frames/manifest.csv`).
+JPEG q95, sequential decode (exact frame indices). 675 frames (A 97, B 157, C 85, D 123, eval 153, eval2 60), 1.26 GB (`data/frames/manifest.csv`).
 
 **Why.** 5 fps gives ~6 near-duplicate-free frames per second of video for labelling while keeping
 label-review effort bounded; same rate for every clip keeps per-clip weights proportional to duration.
@@ -200,3 +200,126 @@ for 4K (9 passes); projected full run over all 675 frames: ~14 min (yolo) + ~11 
 
 **Alternatives.** Grounding DINO (slower, heavier; kept as fallback if OWLv2 setup failed — it took ~2 min);
 SAHI for yolo only (different merge logic per model); one labeler only (no disagreement signal).
+
+## 2026-12-02 — Auto-label pilot review (basis for the label policy)
+
+Visual review of the pilot overlays (`docs/figures/autolabel_pilot/`, train/val frames A, B, C, D only):
+- **OWLv2.** Far vehicles are real from a score of ~0.30; 0.25-0.30 is uncertain; below 0.25 it is mostly junk.
+  Rare high-score false positives on buildings (0.28-0.29, once 0.49 on D).
+- **yolo11x (COCO).** Rare false positives above 0.3 (traffic cones, trailers), mostly visible on C.
+- **C, dense parking rows.** Neighbouring vehicles are not merged by the IoS-NMS (IoS > 0.5) -> keep it.
+
+Only 6 overlays are committed (one full frame + one far crop for A, B, D); the rest stay local (git-ignored).
+
+## 2026-12-02 — Class definition update: trailers, cones
+
+**What.** A trailer attached to a tractor is part of the truck (one box around tractor + trailer); a standalone
+trailer is **not** a vehicle. Traffic cones and other road furniture are not vehicles.
+
+**Why.** Seen as yolo false positives in the pilot. A standalone trailer does not move on its own and its length
+does not fit the car-size distance model; splitting a tractor-trailer into two boxes would count one vehicle twice.
+
+## 2026-12-02 — Label policy (`scripts/merge_labels.py`)
+
+Identical for every clip, eval included. Matching is greedy one-to-one by IoU between yolo and OWLv2 boxes.
+
+| Decision | Rule | In "before review" labels | Review queue |
+|---|---|---|---|
+| AGREE | yolo and OWLv2 match (IoU >= 0.3), each score >= 0.1 | yes | only if flagged (HIGH) |
+| SINGLE-HIGH | unmatched yolo >= 0.4, or unmatched OWLv2 >= 0.30 | yes | LOW |
+| SINGLE-MID | unmatched yolo 0.15-0.4, or unmatched OWLv2 0.25-0.30 | no | HIGH |
+| dropped | below that | no | kept as hints for the missed-vehicle search |
+
+Matched pair: box = mean of the two boxes, score = max of the two scores.
+
+Extra HIGH-priority flags on any accepted box:
+- `far`: implied distance > 450 m (`src/geometry.py`).
+- `aspect`: long/short side > 3.
+- `size_row`: box long side > 3x or < 1/3 of the median long side of accepted boxes in the same horizontal
+  strip of the clip (8 strips; strips with < 10 boxes use the clip median). Same image row ~ same range,
+  so this is "box size implausible for its range". Factor 3 leaves room for buses/trucks (~2.5x a car).
+- `overlap`: IoS > 0.5 with a higher-ranked accepted box (AGREE first, then by score), i.e. a likely duplicate
+  or a part-of-vehicle box.
+
+Outputs: `data/labels/auto/<clip>/*.txt` (YOLO format; the "before review" snapshot used for the
+added/removed/fixed counts, never overwritten), `data/labels/queue/<clip>.csv`, `data/labels/hints/<clip>.csv`.
+
+**Why.**
+- Thresholds come from the pilot review of train/val frames only (no eval frames, no detector of ours involved),
+  then applied unchanged to eval (hard rules 1-2).
+- Agreement of two models with different training data is the strongest automatic evidence; single-model boxes are
+  accepted only above the score where the pilot showed them mostly real, and still queued for a check.
+- The flags target the error modes seen in the pilot (buildings, cones/trailers, duplicate boxes) and the far
+  band, where both models are least reliable.
+
+**Alternatives.** WBF instead of the plain mean (same result for a single pair, extra dependency);
+one global threshold per model without the agreement rule (either too many FPs or too many misses at far range);
+reviewing every box (not feasible in the time budget).
+
+## 2026-12-02 — Review unit: track instead of box; label policy v2
+
+**Problem.** Pilot rate projected to the full run: ~12 HIGH boxes/frame x 675 frames at ~5 s each is more than
+the whole 8 h budget. Review time, not compute, is the bottleneck.
+
+**What.**
+- The `size_row` and `overlap` flags (previous entry) are kept as proposed.
+- `far` flag only on non-AGREE boxes: a far box both models agree on is accepted without review.
+- On **train** clips (A, C, D) SINGLE-MID boxes are not reviewed: dropped by policy (`DROP-MID`, written to
+  hints/). On val (B) and eval they stay in the HIGH queue. The rules are still identical for all clips
+  except this budget cut; train label noise costs some recall, val/eval label noise would bias the metrics.
+- **Tracking** (`scripts/track_labels.py`): ByteTrack + camera motion compensation (BoT-SORT without ReID)
+  per clip over accepted + queued boxes at 5 fps. Loose settings because the drone moves: all boxes get
+  score 1.0 (the two labelers' scores are not comparable), match if IoU > 0.1 (`match_thresh` 0.9),
+  lost-track buffer 5 frames, boxes scaled 3x for association only (buffered IoU; stored boxes unchanged).
+  Every box gets a `track_id`
+  (the first box of a track that is confirmed on its second frame is kept). Track priority = max priority
+  of its boxes; a track is HIGH if any box is HIGH.
+- **Review** (`scripts/track_sheets.py`, train/val only): contact sheets with one row per HIGH track
+  (first / middle / last crop, 3x the box side as context, upscaled to 160 px; id, length, sources, max score,
+  distance, flags), 30 tracks per JPG. Rejected track ids go into `data/labels/review/<clip>_reject.txt`
+  (empty file = accept all; a missing file is an error). Very short tracks (1-2 boxes) and gaps inside tracks
+  are listed as CSVs next to the sheets. Eval clips are reviewed later in Label Studio.
+- **Apply** (`scripts/apply_review.py`): drops all boxes of rejected tracks, keeps all boxes of other tracks
+  (including SINGLE-MID boxes of accepted HIGH tracks), linearly interpolates gaps of <= 2 frames inside kept tracks,
+  writes `data/labels/clean/<clip>/`. Never touches `data/labels/auto/`.
+  Counts vs the snapshot: removed = snapshot boxes in rejected tracks; added = kept SINGLE-MID + interpolated
+  boxes; fixed = box edits (none at this stage).
+
+**Why.** One accept/reject decision per track (~2 s on a sheet) replaces 5-20 box decisions; a real vehicle
+persists over several frames while most false positives (buildings, cones) are either short tracks or obvious
+in 3 crops. Box-level counts stay exact because the same boxes are carried through.
+
+**Trade-offs.** An ID switch between a real vehicle and a false positive can put both in one track; the
+reject is all-or-nothing per track. Tracks that are LOW or unflagged are not looked at.
+
+**Tracker implementation.** supervision 0.32 no longer ships ByteTrack (moved to the separate `trackers`
+package), so ultralytics' trackers are used (already installed; pulls in `lap`, now pinned).
+
+**Tracker tuning** (decided on train/val clips A-D; eval rows were printed in the same table but not used).
+Metric: share of boxes that end up in tracks of >= 5 boxes. Plain ByteTrack fragmented badly:
+frame-to-frame the nearest box centre moves ~1.0 box length on A (fast highway traffic, ~15 px cars) and ~0.6 on C
+(camera motion), so IoU between frames is often 0.
+
+| Setting | A | B | C | D | HIGH tracks A-D |
+|---|---|---|---|---|---|
+| ByteTrack | 0.33 | 0.79 | 0.50 | 0.77 | 1345 |
+| + camera motion compensation (BoT-SORT, sparse optical flow) | 0.33 | 0.85 | 0.90 | 0.79 | 1268 |
+| + buffered IoU, boxes x2 | 0.76 | 0.88 | 0.95 | 0.89 | 756 |
+| **+ buffered IoU, boxes x3** | **0.96** | **0.88** | **0.96** | **0.94** | **590** |
+
+ID-switch check for x3: consecutive boxes of one track change size by > 2x in 0.0 / 0.5 / 0.4 / 1.0 % of steps
+(A / B / C / D). Larger association boxes raise the risk of swaps between neighbours in dense rows;
+the sheets show first/middle/last crops, so a swap is visible during review.
+Logs: `runs/track_labels_bytetrack.log`, `runs/track_labels_scale{2,3}.log`.
+
+**Alternatives.** Box-level review of a reduced queue (still hours); reviewing only a sample of frames
+(leaves unreviewed noise in val); a CVAT-style video tracker UI (ruled out: no Docker/CVAT).
+
+## 2026-12-02 — Full auto-labelling run
+
+The first run (`runs/autolabel_crash1.log`) died with exit code 139 (native crash) after yolo A, B, C.
+At that time the system commit charge was nearly exhausted (~0.9 GB free virtual memory with 13 GB free RAM;
+a second torch process failed with "paging file is too small"). The run was resumed per clip
+(yolo: D, eval, eval2, then OWLv2 for all clips) with unchanged settings; outputs are written per clip,
+and the yolo A, B, C files were complete (each clip file is closed before the next starts). `yolo/run_meta.json` covers only the resumed clips;
+timings for A, B, C are in `runs/autolabel_crash1.log`.
