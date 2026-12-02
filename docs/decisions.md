@@ -163,9 +163,12 @@ cars only (drops trucks/buses that are clearly vehicles).
 
 **What.** Distance stays `d = L_car * f_px / L_px` with `L_px` = longer box side; no viewing-angle correction.
 
-**Consequence.** In oblique clips (A, B, C, eval2) a car seen end-on is foreshortened: at ~20-30 deg depression
-its distance is overestimated ~1.4-1.8x (worst case ~2.5x at grazing angles, when the car width becomes the
-longer box side). The 200-400 m band therefore contains some nearer vehicles, and its metrics are likely
+**Consequence.** In oblique clips (A, B, C, eval2) a car seen end-on is foreshortened. Model the car as a
+box L x W x H = 4.5 x 1.8 x 1.5 m viewed end-on at depression angle θ: its image extent along the view direction is
+`L·sinθ + H·cosθ` (ground length projected by sinθ, height by cosθ), so the overestimate is
+`k(θ) = L / max(L·sinθ + H·cosθ, W)`: ~1.5x at 20 deg (4.5 / 2.95), ~1.3x at 30 deg (4.5 / 3.55), 1.0x at nadir,
+up to 2.5x at grazing angles (θ → 0, the 1.8 m car width becomes the longer box side: 4.5 / 1.8).
+Side-on cars are not affected (the longer side is L at any θ). The 200-400 m band therefore contains some nearer vehicles, and its metrics are likely
 **optimistic**. The near-nadir `eval` clip is not affected.
 
 **Why.** A proper fix needs camera tilt and height per clip (not available from Pexels metadata) and is out of
@@ -173,3 +176,27 @@ the time budget.
 
 **Fix (What next).** Ground-plane geometry: estimate camera tilt/height (e.g. from the horizon or lane widths)
 and compute distance from the box's ground contact point instead of its size.
+
+## 2026-12-02 — Auto-labelling: two independent labelers (`scripts/autolabel.py`)
+
+**What.** Two backends run through one shared code path with identical settings for every clip (eval included):
+- `yolo`: COCO yolo11x, classes car/bus/truck -> `vehicle` (motorcycle dropped), fp32.
+- `owlv2`: `google/owlv2-base-patch16-ensemble` (transformers 5.25.1, fp16), queries
+  "car", "van", "truck", "bus", "auto rickshaw".
+- Shared: one full-frame pass + tiles of 1280 px with 0.2 overlap (edge tiles shifted inward), keep score >= 0.05,
+  class-agnostic greedy NMS with IoS > 0.5. Raw candidates go to `data/labels/raw/<model>/<clip>.jsonl`.
+
+**Why.**
+- Two models with different training data (COCO closed-set vs open-vocabulary web-scale) make partly independent
+  errors, so their disagreements are a good queue for manual review.
+- Tiling/merging implemented in the script instead of SAHI's `get_sliced_prediction`, so both backends run
+  exactly the same slicing and merging (SAHI has no OWLv2 wrapper). Same parameters as the range check (1280 / 0.2 / IoS 0.5).
+- Full-frame pass: large near-nadir vehicles (eval: up to ~400 px) can be cut by tile borders.
+- Very low score floor (0.05): thresholds are chosen afterwards from pilot overlays of train/val frames.
+
+**Pilot** (8 evenly spaced frames from each of A, C, D, B; no eval frames): see
+`docs/figures/autolabel_pilot/counts.md`. Speed on the RTX 4060 Laptop: yolo 1.36 s/frame and OWLv2 1.09 s/frame
+for 4K (9 passes); projected full run over all 675 frames: ~14 min (yolo) + ~11 min (OWLv2).
+
+**Alternatives.** Grounding DINO (slower, heavier; kept as fallback if OWLv2 setup failed — it took ~2 min);
+SAHI for yolo only (different merge logic per model); one labeler only (no disagreement signal).
