@@ -59,10 +59,47 @@ keeping P5 with fewer channels (parameters spent on a scale that is not needed).
 
 Trained from scratch (no pretrained checkpoint matches this graph).
 
-## 2026-12-02 — OPEN: eval clip is portrait
+## 2026-12-02 — Distance formula: FOV along the long side (resolves the portrait-eval question)
 
 `eval.mp4` is coded 2160x3840 (portrait, no rotation tag); A-D are landscape.
-The distance formula uses `W` = frame width with HFOV = 84 deg. For a portrait frame, `W = 2160` is the
-short side; if 84 deg is the camera's FOV across the sensor's long side (or diagonal), using it across the
-short side overestimates `f_px` and shifts objects to the far band. To decide before range-band evaluation:
-which side HFOV applies to in a portrait frame.
+
+**Problem.** The original formula `f_px = (W/2) / tan(HFOV/2)` with HFOV = 84 deg treats 84 deg as the FOV
+across the frame width. For the portrait eval clip `W = 2160` is the short side, which makes `f_px`
+too small and therefore **underestimates** distance (`d = L_car * f_px / L_px`), pushing far vehicles
+into the near band.
+
+**What.** `d = L_car * f_px / L_px`, `f_px = (max(W, H) / 2) / tan(FOV_long / 2)`,
+`FOV_long = 72 deg`, `L_car = 4.5 m`, `L_px` = longer side of the box. Implemented once in `src/geometry.py`.
+
+**Why.**
+- The DJI-typical "84 deg" is the **diagonal** FOV of a 24 mm-equivalent lens on a 4:3 sensor.
+  Along the long side: `2 * atan(tan(42 deg) * 4/5) = 71.5 deg`, rounded to 72 deg.
+  16:9 video keeps the full sensor width, so the long-side FOV stays ~72 deg.
+- 2160x3840 cannot be cropped from a 3840x2160 frame, so the eval clip is true vertical shooting
+  (camera rotated); its long side is the sensor's long side.
+- Decided before any range numbers were computed.
+
+**Alternatives.** Keep 84 deg across the width (wrong for portrait and overstates FOV for landscape);
+per-clip FOV from EXIF/drone model (not available for Pexels downloads).
+
+## 2026-12-02 — Frame extraction
+
+**What.** All clips sampled at 5 fps by timestamp (`src = round(k / 5 * native_fps)`), native resolution,
+JPEG q95, sequential decode (exact frame indices). 615 frames, 1.13 GB (`data/frames/manifest.csv`).
+
+**Why.** 5 fps gives ~6 near-duplicate-free frames per second of video for labelling while keeping
+label-review effort bounded; same rate for every clip keeps per-clip weights proportional to duration.
+Native resolution because far vehicles are only tens of pixels; resizing is a training-time choice.
+
+**Alternatives.** Every frame (5x the labelling work, mostly duplicates); per-clip fps (unequal clip weighting).
+
+## 2026-12-02 — OPEN: eval clip has no 200-400 m data (hard rule 4)
+
+`scripts/eval_range_check.py` (30 evenly spaced eval frames, COCO yolo11x + SAHI 1280/0.2, conf 0.3):
+18 vehicle boxes, **all in 0-200 m** (estimated 30-100 m; box long side 139-408 px). 200-400 m: 0, >400 m: 0.
+
+The box count is a lower bound (yolo11x misses many vehicles in this top-down view), but the band result
+does not depend on recall: visually the whole clip is a low-altitude, near-nadir shot where every vehicle
+is ~150-400 px long. A car at 200 m would be ~59 px (f_px = 2643 for 2160x3840). So the eval clip
+cannot provide 200-400 m data. Per hard rule 4 an additional eval clip is required and must be documented.
+This check was used for data coverage only; it did not influence any model or labelling setting.
