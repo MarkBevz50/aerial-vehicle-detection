@@ -23,6 +23,7 @@ Usage:
 """
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -31,24 +32,15 @@ import numpy as np
 import pandas as pd
 import torch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.tiling import tile_grid  # noqa: E402
+
 YOLO_KEEP = {"car", "bus", "truck"}
 OWL_QUERIES = ["car", "van", "truck", "bus", "auto rickshaw"]
 OWL_MODEL = "google/owlv2-base-patch16-ensemble"
 
 
 # ---------------------------------------------------------------- shared tiling / merging
-def tile_grid(w: int, h: int, size: int, overlap: float) -> list[tuple[int, int, int, int]]:
-    """Tiles (x1, y1, x2, y2) covering the frame; last tile in each row/column is shifted inward."""
-    def starts(n: int) -> list[int]:
-        if n <= size:
-            return [0]
-        step = int(size * (1 - overlap))
-        s = list(range(0, n - size, step))
-        return s + [n - size]
-
-    return [(x, y, min(x + size, w), min(y + size, h)) for y in starts(h) for x in starts(w)]
-
-
 def nms_ios(boxes: np.ndarray, scores: np.ndarray, thr: float) -> np.ndarray:
     """Greedy class-agnostic NMS; suppress when intersection / smaller-box area > thr."""
     order = np.argsort(-scores)

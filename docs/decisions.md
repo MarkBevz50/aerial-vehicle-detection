@@ -323,3 +323,56 @@ a second torch process failed with "paging file is too small"). The run was resu
 (yolo: D, eval, eval2, then OWLv2 for all clips) with unchanged settings; outputs are written per clip,
 and the yolo A, B, C files were complete (each clip file is closed before the next starts). `yolo/run_meta.json` covers only the resumed clips;
 timings for A, B, C are in `runs/autolabel_crash1.log`.
+
+## 2026-12-03 — Training dataset: tiles (`scripts/build_dataset.py`)
+
+**What.** Tiles of 1280 px with 0.2 overlap from native-resolution frames, same grid as auto-labelling
+(`src/tiling.py`, shared). train = A, C, D; val = B; eval clips never enter the dataset. A box is clipped to the
+tile and kept if >= 50% of its area is inside (the rest of a cut vehicle is whole in the neighbouring tile).
+All tiles with vehicles + random empty tiles = 10% of the vehicle-tile count per split (seed 0).
+Built once per label set (`--labels auto|clean`) with identical settings.
+
+Auto-label dataset: train 1694 tiles (1540 with vehicles, 154 empty), 21,147 boxes (0-200 m 12,281 /
+200-400 m 6,273 / >400 m 2,593); val 843 tiles (766 / 77), 3,555 boxes (686 / 1,532 / 1,337). Counts are per tile.
+
+**Why.** Training at imgsz 1280 on tiles keeps native resolution, so 10-20 px vehicles are not downscaled;
+the same tiling at inference keeps train and test scales identical.
+
+**Alternatives.** Whole frames downscaled to 1280 (4K frames lose 3x resolution: far cars vanish);
+random crops on the fly (needs a custom dataloader).
+
+## 2026-12-03 — Training recipe and checkpoint selection (`scripts/train.py`)
+
+**What.** Ultralytics, `configs/tiny_p2p4.yaml` from scratch (477,427 params), imgsz 1280, flipud 0.5,
+other augmentations at defaults, seed 0, deterministic, early stopping off. The same recipe and epoch count are used
+for the auto-label baseline and the reviewed-label run; only the labels differ.
+**Checkpoint = epoch with the best val mAP@0.5 on clip B** (Ultralytics' default fitness is mAP@0.5:0.95;
+overridden in `train.py`).
+
+**Why.** The task metrics are detection rate / precision at IoU 0.5 (and 0.3): box tightness beyond 0.5 does not
+matter, and auto-labels have loose boxes, so mAP@0.5:0.95 would reward fitting label noise. Selection on val only (rule 1).
+
+**Alternatives.** Last epoch (no selection, depends on the schedule); mAP@0.5:0.95 (default; see above).
+
+## 2026-12-03 — Batch, workers and epochs (chosen by memory and time budget)
+
+**Smoke tests** (`configs/tiny_p2p4.yaml`, imgsz 1280, auto-label dataset, RTX 4060 Laptop 8 GB, Windows):
+
+| batch / workers | result |
+|---|---|
+| 8 / 2 | Ultralytics GPU_mem 10.1 GB > 8 GB VRAM: the driver spills into shared system memory, then a DataLoader worker fails with MemoryError |
+| 4 / 2 | train epoch OK (84 s, 5.5 GB VRAM), then a validation worker dies: Ultralytics starts 2x workers for val, i.e. 1 main + 2 train + 4 val processes, each with its own torch/CUDA DLLs; the system commit limit (33 GB) is exhausted |
+| **4 / 0** | **stable**: epoch with mosaic 163 s, without mosaic 138 s (both incl. ~30 s validation on 843 val tiles), peak VRAM 5.8 GB (nvidia-smi; 5.3 GB reserved by torch), GPU max 73 C |
+
+The P2 head (stride 4, 320x320 grid at 1280) plus dense tiles (up to ~100 boxes) make the label assigner the memory peak,
+not the 477k-param network.
+
+**What.** batch 4, workers 0, **75 epochs** (last 10 without mosaic, Ultralytics default) -> ~65 x 163 + 10 x 138 s
+~ 3.3 h. The reviewed-label run uses the **same epochs, batch and workers** (workers change the augmentation
+random streams, so they are part of the recipe).
+
+**Why.** Epochs are set by the time budget for an overnight run (~3-3.5 h), not tuned on any metric;
+the checkpoint inside the run is still selected by val mAP@0.5 on B. No eval data involved.
+
+**Alternatives.** batch 2 with workers 2 (more processes, same commit problem); a larger page file
+(would allow workers > 0; did not take effect here); fewer epochs (under-trained from scratch).

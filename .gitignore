@@ -2,6 +2,7 @@
 Data_Raw/
 data/
 runs/
+datasets/
 
 # Environments
 .venv/
