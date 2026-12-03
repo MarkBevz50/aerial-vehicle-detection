@@ -1,0 +1,137 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+% compact section headings (layout only)
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-2.2ex \@plus -1ex \@minus -.2ex}{1.2ex \@plus .2ex}{\normalfont\Large\bfseries}}
+\makeatother
+
+\begin{document}
+\begin{center}
+{\LARGE Notes on the drone vehicle detector: maths, pitfalls, what was hard}
+\end{center}
+
+\section{Distance from box size}
+
+I estimate range with a pinhole camera. A vehicle of real length $L_\text{car}$ that spans $L_\text{px}$ pixels
+along its longer side is at distance
+\[
+  d = \frac{L_\text{car}\, f_\text{px}}{L_\text{px}}, \qquad
+  f_\text{px} = \frac{L_\text{long}/2}{\tan(\text{FOV}_\text{long}/2)},
+\]
+with $L_\text{car} = 4.5$\,m and $L_\text{long} = \max(W, H)$ the long side of the frame.
+
+\textbf{Why 72$^\circ$.} DJI quotes ``84$^\circ$'' for its 24\,mm-equivalent lens. That is the
+\emph{diagonal} FOV of a 4:3 sensor. Along the long side (4 of the 5 units of the diagonal) it is
+$2\arctan(\tan 42^\circ \cdot 4/5) = 71.5^\circ \approx 72^\circ$. 16:9 video keeps the full sensor width,
+so the long-side FOV stays about 72$^\circ$.
+
+\textbf{Why the long side.} The eval clip is coded $2160\times3840$, i.e.\ portrait. A $2160\times3840$ frame
+cannot be cropped from a $3840\times2160$ one, so this is true vertical shooting with the camera rotated. The
+long side of the image is still the long side of the sensor.
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+frame & $f_\text{px}$ & $L_\text{px}$ at 200 m & $L_\text{px}$ at 400 m \\
+\midrule
+1920$\times$1080 & 1321 & 29.7 & 14.9 \\
+3840$\times$2160 (or 2160$\times$3840) & 2643 & 59.5 & 29.7 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+So the 200--400\,m band is 15--30\,px cars in 1080p and 30--60\,px in 4K. That is why the detector has a
+stride-4 (P2) head and is trained on native-resolution 1280\,px tiles.
+
+\textbf{Foreshortening.} I do not correct for camera tilt. Model a car as a box
+$L\times W\times H = 4.5\times1.8\times1.5$\,m seen end-on at depression angle $\theta$. Its image extent along
+the viewing direction is $L\sin\theta + H\cos\theta$: the ground length is projected by $\sin\theta$ and the
+height by $\cos\theta$. The range is therefore overestimated by
+\[
+  k(\theta) = \frac{L}{\max(L\sin\theta + H\cos\theta,\; W)}:
+  \quad k(20^\circ) = 4.5/2.95 \approx 1.5,\quad k(30^\circ) = 4.5/3.55 \approx 1.3,\quad k(90^\circ) = 1.
+\]
+At grazing angles ($\theta\to0$) the car's 1.8\,m width becomes the longer box side, which gives up to
+$4.5/1.8 = 2.5\times$. Some ``200--400\,m'' cars in the oblique clips are really nearer, so those numbers are
+probably optimistic. The near-nadir eval clip is not affected.
+
+Side-on cars are a different problem: their longer side is $L$ at any $\theta$, so foreshortening does not
+touch them. At a low viewing angle, though, they are dark, partly occluded, and
+their box is a thin strip whose length depends on where the visible part ends. Neither the size nor the
+appearance is reliable there. Val clip B is full of exactly these cars.
+
+\section{Metric pitfalls}
+
+\textbf{False alarms per minute.} The task's formula $\text{FP}/N_\text{frames}\cdot 60$ is only correct at
+1\,fps. At 5\,fps, $N$ frames last $N/5$ seconds, so
+$\text{FA/min} = \text{FP}\cdot 60\cdot \text{fps}/N_\text{frames}$. I also report FP/frame because it does not
+depend on the frame rate.
+
+\textbf{Banding.} GT boxes and GT tracks are banded by the GT size (a track by its first appearance). A false
+positive has no GT, so it is banded by its own predicted size. On the nadir eval clip all GT is at 0--200\,m,
+but manholes and people have the size of a 200--400\,m car. That clip's 200--400\,m row gets 211 FP and no
+GT, so it is FP-only by construction.
+
+\textbf{Match first, band second.} Predictions are matched one-to-one (greedy by score) against \emph{all} GT,
+including $>400$\,m, and only then banded. Otherwise a correct detection of a 450\,m car would show up as a
+200--400\,m false alarm whenever its box comes out slightly too large.
+
+\textbf{IoU 0.5 vs 0.3.} For small objects IoU is harsh. A 15\,px box shifted by 5\,px has
+$\text{IoU} = 10/20 = 0.5$, and a $20\times20$ prediction around a $15\times15$ car has $225/400 = 0.56$.
+A couple of pixels of labelling noise decide TP or FP. I report both thresholds. On the eval clip the
+0--200\,m detection rate goes from 0.28 at IoU 0.5 to 0.45 at 0.3, so many cars are found but boxed loosely.
+
+\textbf{Ignore regions.} Some objects cannot be decided from the pixels (occluded, cut by the frame edge, a
+motorcycle or a small car at range). They are labelled \texttt{ignore}: never a miss, and an unmatched
+prediction on one (IoU or IoS $\ge 0.5$) is not a false positive. eval2 has 7.
+
+\textbf{TTFD is left-censored.} A track already visible in the first frame entered before the clip
+started, so measuring from frame 0 biases time to first detection towards 0. I report the median over all
+tracks and over \emph{entering} tracks only. Pooled at 0--200\,m both are 0.2\,s. At 200--400\,m they are
+0.3\,s and 0.6\,s, but the entering value rests on only 4 tracks.
+
+\section{What turned out hard}
+
+\textbf{No far cars in eval.} The given eval clip is a low near-nadir shot, and every vehicle in it is at
+0--200\,m. Rule 4 needs both bands, so I added eval2, a 12\,s highway clip chosen only for range coverage.
+
+\textbf{Label quality, and why agreement is a weak signal.} I hoped that two very different labelers (COCO
+yolo11x and OWLv2) agreeing would mean a real car. On val B, 232 of 326 tracks (71\%) were junk. Both models
+agree on roofs, and both call motorcycles ``vehicle'' in dense city traffic (D). Agreement
+filters random errors, not shared ones.
+
+\textbf{Tracker merges objects.} Track-level review only fits the budget because one decision covers a whole
+track. To keep fast, tiny cars connected I used 3$\times$ enlarged association boxes. In D's dense traffic
+that merges neighbours, so a track can be half cars and half motorcycles.
+
+\textbf{Whole-track rejection on D.} I rejected those mixed tracks as a whole. The review removed 2,304 D
+boxes, 1,687 of them at 0--200\,m, and some were real cars. This is my main hypothesis for the result I did
+not expect. On val B the clean model and the raw-label baseline are on par (F1 0.328 vs 0.333). On eval the
+baseline is clearly better: pooled 0--400\,m detection rate 0.42 vs 0.25, and 0.75 vs 0.28 at 0--200\,m on
+the nadir clip. Rule 1 means I did not switch models after seeing this.
+
+\textbf{Viewpoint gap in the near band.} On val B the near-band recall is about 3\,\%. Before the merge,
+no raw prediction at any score overlaps a near GT box by more than IoU 0.20. The cause is not the tiling: B's
+``near'' cars are side-on parked cars seen almost horizontally, while every near car in train is seen from
+above.
+
+\textbf{Checkpoint selection on a small, noisy val.} With one val clip (157 frames), val mAP@0.5 jumps around.
+The clean run peaked at 0.148 at epoch 19 and sat at 0.11--0.12 later, so the chosen epoch is partly luck.
+
+\section{What I enjoyed}
+
+Hi again, and thank you for such a cool task! What I enjoyed most was digging into why my model
+gives the results it gives. It turned out the low numbers were not mainly about noisy labels: near
+cars on val were seen from the side, while in training they were seen from above, and rejecting
+whole tracks during review had probably removed some real near cars from the training set too.
+I also really enjoyed working on the maths and improving it along the way. You pick something, it
+works, and then it turns out it's not enough: I first took 84$^\circ$ as the horizontal FOV, then realised
+it's the diagonal one (about 72$^\circ$ along the long side), and the vertical eval clip broke my
+width-based formula, so I switched to the long side of the frame. Great task! I hope I get into the
+internship and get to learn much more.
+
+\end{document}

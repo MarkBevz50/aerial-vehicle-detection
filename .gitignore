@@ -48,3 +48,6 @@ docs/figures/autolabel_pilot/*
 !docs/figures/autolabel_pilot/B_00067_far.jpg
 !docs/figures/autolabel_pilot/D_00052_full.jpg
 !docs/figures/autolabel_pilot/D_00052_far.jpg
+
+# Local tools (e.g. tectonic.exe to compile docs/notes.tex), not part of the repo
+tools/

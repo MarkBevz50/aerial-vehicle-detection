@@ -625,3 +625,15 @@ frames or videos: `data/labels/gt/` and `data/labels/gt_ignore/` (eval GT, track
 with score >= 0.01, metrics) and `runs/eval_commit.txt`. About 4 MB in total.
 Checked in a clean copy of tracked + newly unignored files: `eval_metrics.py` (both models) and
 `report_results.py` reproduce `metrics.csv`, `docs/results.md` and `docs/results.json` byte-for-byte.
+
+## 2026-12-04 — Shipped weights keep Ultralytics metadata
+
+**What.** `weights/vehicle_tiny.pt` is left byte-identical to `runs/clean/weights/best.pt`, although Ultralytics
+stored training metadata in it: `train_args.project` and `git.root` hold the local project path
+(`D:\The_Fourth_law_Test_ML`) and `git.origin` the repository URL.
+
+**Why.** Stripping it would change the md5 recorded as provenance of the single eval run (`docs/results.md`);
+the metadata contains no credentials, only the project folder and the public repo URL.
+
+**Alternative not taken.** Strip `train_args` / `git`, re-record the md5 and log the change.
+`C:\pagefile.sys` in the "Second interruption" entry above is a system file path and stays as is.
