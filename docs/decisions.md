@@ -376,3 +376,89 @@ the checkpoint inside the run is still selected by val mAP@0.5 on B. No eval dat
 
 **Alternatives.** batch 2 with workers 2 (more processes, same commit problem); a larger page file
 (would allow workers > 0; did not take effect here); fewer epochs (under-trained from scratch).
+
+## 2026-12-03 — Track review results; known limitations of whole-track rejection
+
+**Review done** (contact sheets, HIGH tracks only): B 165 of 234 HIGH tracks rejected, D 142 of 172;
+A and C not reviewed (time budget), kept by policy. Inputs committed in `docs/label_review/`
+(`apply_review.py` reads `data/labels/review/` first, then this copy). One transcription error in
+`D_reject.txt` (276 -> 277) was caught by checking all ids against the sheet index before applying.
+
+| clip | auto boxes | rejected tracks | removed | added (SINGLE-MID) | added (interp.) | fixed | clean boxes |
+|---|---|---|---|---|---|---|---|
+| A | 3413 | 0 | 0 | 0 | 138 | 0 | 3551 |
+| B | 2174 | 165 | 433 | 150 | 46 | 0 | 1937 |
+| C | 2277 | 0 | 0 | 0 | 33 | 0 | 2310 |
+| D | 6551 | 142 | 2305 | 0 | 304 | 0 | 4550 |
+
+**Mixed tracks on D are kept rejected as whole tracks.** A sanity sheet of the longest rejected tracks
+(`scripts/long_rejected_sheet.py`) showed no parked cars, but several long D tracks (e.g. T52, T83, T138, T152)
+contain some real cars among motorcycles / junk.
+
+**Known limitations.**
+- The 3x buffered-IoU BoT-SORT merges neighbouring objects in dense city traffic (D), so whole-track rejection
+  drops some true cars from the **train** labels (missed positives).
+- Both labelers call motorcycles "vehicle" (yolo11x and OWLv2 agree on them in D), so AGREE does not filter them;
+  motorcycles in unreviewed tracks of A / C / D remain as label noise.
+- Fix (What next): box-level review of mixed tracks, or a tighter tracker (smaller association boxes) for dense scenes;
+  a motorcycle-vs-car check (e.g. COCO yolo motorcycle score) in the merge policy.
+
+## 2026-12-03 — Baseline diagnosis (auto labels); recipe unchanged for the clean run
+
+`scripts/check_detector.py` on `runs/baseline_auto` best.pt (epoch 50, val mAP@0.5 0.144), train/val tiles only:
+
+| | 0-200 m P / R | 200-400 m P / R | >400 m P / R | all P / R |
+|---|---|---|---|---|
+| train (150 random tiles), IoU 0.5 | 0.84 / 0.84 | 0.80 / 0.79 | 0.73 / 0.78 | 0.82 / 0.82 |
+| val B (843 tiles), IoU 0.5 | 0.12 / 0.09 | 0.57 / 0.21 | 0.32 / 0.16 | 0.34 / 0.17 |
+
+(IoU 0.3 gives nearly the same numbers: the gap is detection, not localisation.)
+
+**Diagnosis.**
+- Not a bug: GT boxes drawn on 6 train + 6 val tiles are aligned.
+- Not underfit: train P/R 0.82 / 0.82; val mAP plateaus from ~epoch 30; train losses keep falling while val cls loss
+  rises after epoch 50.
+- The gap is poor generalisation to B (suburban, oblique, low sun; near-band false positives on roofs, sheds,
+  bins; missed cars in driveways) plus ~34% likely junk in the raw B GT (33% of boxes > 400 m, 11% in OWL-only
+  tracks, mostly overlapping; plus AGREE boxes on roofs).
+
+**Decision.** The recipe stays unchanged for the clean run (75 epochs, batch 4, workers 0, seed 0, flipud 0.5,
+checkpoint = best val mAP@0.5), so the two runs differ only in labels.
+
+## 2026-12-03 — Val B is reviewed in full
+
+**What.** Besides the 234 HIGH tracks, all remaining B tracks (LOW / unflagged) are reviewed on contact sheets
+(`data/labels/review/sheets/B_rest/`); rejected ids are appended to `B_reject.txt`.
+
+**Why.** Val drives checkpoint and confidence-threshold selection, so its labels must be clean; train clips stay
+partially reviewed because label noise there costs some accuracy but does not bias any decision.
+
+**Result (B fully reviewed).** 67 of the 92 non-HIGH B tracks rejected (ids checked against the `B_rest` sheet index;
+e.g. T200 is a non-HIGH track). B now: 232 of 326 tracks rejected, removed 542, added 196, clean 1,828 boxes in 94 tracks.
+Edit counts by IoU matching auto vs clean: `docs/label_edits.md` (`scripts/label_edits.py`).
+
+## 2026-12-03 — Clean dataset and run
+
+`build_dataset.py --labels clean` (same settings as auto):
+
+| split | tiles (vehicle / empty) | boxes | 0-200 m | 200-400 m | >400 m |
+|---|---|---|---|---|---|
+| train auto | 1694 (1540 / 154) | 21,147 | 12,281 | 6,273 | 2,593 |
+| train clean | 1684 (1531 / 153) | 17,528 | 9,460 | 5,423 | 2,645 |
+| val auto | 843 (766 / 77) | 3,555 | 686 | 1,532 | 1,337 |
+| val clean | 751 (683 / 68) | 2,972 | 440 | 1,189 | 1,343 |
+
+Review removed mostly near-band boxes; the >400 m band is almost unchanged (long, consistent far tracks were
+accepted). Run `runs/clean/` launched with the baseline recipe; `args.yaml` identical to `runs/baseline_auto/`
+except data / name / save_dir.
+
+## 2026-12-03 — Eval labelling in Label Studio (`scripts/ls_make_tasks.py`)
+
+**What.** One task per eval / eval2 frame (213), pre-annotated from the label policy only:
+AGREE / SINGLE-HIGH as `vehicle` (exactly the `data/labels/auto/<clip>/` snapshot: 421 + 2,569 boxes),
+SINGLE-MID as `check` (14 + 588) that must be resolved to `vehicle` or deleted. Region ids keep box and track ids.
+Config `configs/ls_vehicle.xml`.
+
+**Why.** Hard rule 1: eval GT starts from the two auto-labelers, never from our detector. The same policy as
+train/val gives a comparable "before review" snapshot for the added/removed/fixed counts. Box-level review in LS
+(not track sheets) because eval GT must be exact: it defines every reported metric.

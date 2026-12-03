@@ -99,6 +99,8 @@ def gap_rows(df: pd.DataFrame, pos_of: dict[int, int]) -> pd.DataFrame:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--clips", nargs="+", default=None, help="default: all train/val clips")
+    ap.add_argument("--select", default="high", choices=["high", "rest"],
+                    help="high: HIGH-priority tracks -> sheets/<clip>/; rest: all other tracks -> sheets/<clip>_rest/")
     ap.add_argument("--clips-cfg", type=Path, default=Path("configs") / "clips.yaml")
     ap.add_argument("--manifest", type=Path, default=Path("data") / "frames" / "manifest.csv")
     ap.add_argument("--labels-dir", type=Path, default=Path("data") / "labels")
@@ -126,12 +128,13 @@ def main() -> None:
     for clip in clips:
         df = pd.read_csv(args.labels_dir / "tracks" / f"{clip}.csv")
         tracks = pd.read_csv(args.labels_dir / "tracks" / f"{clip}_tracks.csv")
-        out = args.labels_dir / "review" / "sheets" / clip
+        out = args.labels_dir / "review" / "sheets" / (clip if args.select == "high" else f"{clip}_rest")
         out.mkdir(parents=True, exist_ok=True)
         for old in out.glob("sheet_*.jpg"):
             old.unlink()
 
-        high = tracks[tracks["priority"] == "HIGH"].sort_values(["first_idx", "track_id"])
+        sel = (tracks["priority"] == "HIGH") if args.select == "high" else (tracks["priority"] != "HIGH")
+        high = tracks[sel].sort_values(["first_idx", "track_id"])
         groups = {k: g for k, g in df.groupby("track_id")}
         index = []
         n_sheets = math.ceil(len(high) / args.per_sheet)
@@ -156,7 +159,7 @@ def main() -> None:
         gaps.to_csv(out / "gaps.csv", index=False)
         short = tracks[tracks["n_boxes"] <= args.short]
         short.to_csv(out / "short_tracks.csv", index=False)
-        print(f"{clip} ({roles[clip]}): {len(high)} HIGH tracks -> {n_sheets} sheets; "
+        print(f"{clip} ({roles[clip]}): {len(high)} {args.select} tracks -> {n_sheets} sheets; "
               f"short tracks {len(short)} (HIGH {int((short['priority'] == 'HIGH').sum())}); "
               f"gaps {len(gaps)} (<= 2 frames: {int((gaps['missing'] <= 2).sum())})")
     print(f"-> {args.labels_dir / 'review' / 'sheets'} ({time.perf_counter() - t0:.1f} s)")
