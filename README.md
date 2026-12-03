@@ -1,9 +1,12 @@
 # Tiny vehicle detector for drone video, evaluated by range band
 
+> **A note from Markiian.** Hi everyone, and welcome to my test task! It was really interesting —
+> I put my heart into it and tried to describe everything in as much detail as I could. My train of
+> thought is written up in [docs/notes.pdf](docs/notes.pdf). Thanks again, and enjoy reading!
+
 A 1-class `vehicle` detector with **477,427 parameters**, trained from scratch on auto-labelled and reviewed
 frames of 4 Pexels drone clips. It is evaluated on 2 held-out clips at 0-200 m and 200-400 m.
-**Repo map:** `scripts/` pipeline, `src/` distance and tiling, `configs/` clips / model / frozen inference,
-`weights/vehicle_tiny.pt`, `docs/` decisions, results, figures, demo. Python 3.12, Windows. Time spent: ~10 h of hands-on work (over the 8 h guideline — a power outage and a RAM crash interrupted training, and the training runs were long; unattended training time is not counted).
+**Repo map:** `scripts/`, `src/`, `configs/`, `weights/vehicle_tiny.pt`, `docs/`. Time spent: ~10 h of hands-on work (over the 8 h guideline — a power outage and a RAM crash interrupted training, and the training runs were long; unattended training time is not counted).
 
 ```bash
 pip install -r requirements.txt && python scripts/extract_frames.py
@@ -66,16 +69,14 @@ depth/width (0.50 / 0.25), max channels 1024 → 256, P5 stage and C2PSA removed
 **P2 / P3 / P4** (strides 4 / 8 / 16), one class → **477,427 params**. Stride 4 keeps 10-20 px vehicles resolvable; trained
 from scratch (no matching checkpoint).
 
-**Recipe.** Native-resolution 1280 px tiles (same grid as labelling and inference; clean train 1,684 tiles /
-17,528 boxes), imgsz 1280, flipud 0.5, Ultralytics defaults otherwise, 75 epochs, batch 4, workers 0, seed 0.
+**Recipe.** Native-resolution 1280 px tiles, imgsz 1280, flipud 0.5, Ultralytics defaults otherwise, 75 epochs, batch 4, workers 0, seed 0.
 Batch, workers and epochs are set by VRAM, RAM and an overnight budget, not tuned; checkpoint = best val mAP@0.5 on B.
 
-**Two runs, identical recipe:** labels before review (`baseline_auto`) and after (`clean`); the clean run was
-resumed from `last.pt` after a power outage (epoch 35) and a RAM crash (epoch 40), so not bit-for-bit reproducible.
-
-**Shipped:** clean `best.pt` (epoch 19) → `weights/vehicle_tiny.pt`, fixed before any eval run; **conf 0.16** =
-argmax F1 over 0-400 m at IoU 0.5 on val B; inference frozen in [configs/inference.yaml](configs/inference.yaml);
-~205 ms per 4K frame on an RTX 4060 Laptop (full frame + 8 tiles).
+**Two runs, identical recipe:** labels before review (`baseline_auto`) and after (`clean`; resumed from `last.pt`
+after a power outage at epoch 35 and a RAM crash at 40, so not bit-for-bit reproducible). **Shipped:** clean
+`best.pt` (epoch 19) → `weights/vehicle_tiny.pt`, fixed before any eval run; **conf 0.16** = argmax F1 over 0-400 m
+at IoU 0.5 on val B; inference frozen in [configs/inference.yaml](configs/inference.yaml); ~205 ms per 4K frame on
+an RTX 4060 Laptop (full frame + 8 tiles).
 
 ## Eval setup
 
@@ -88,12 +89,11 @@ argmax F1 over 0-400 m at IoU 0.5 on val B; inference frozen in [configs/inferen
   (fps = 5; the task's FP/N_frames·60 is only right at 1 fps); time to first detection (TTFD) = median over GT
   tracks of (first matched frame − first GT frame)/fps, a track banded by its first box, never-detected tracks
   counted separately; mAP@0.5 over 0-400 m as a bonus.
-- **One run** at commit `8a05ac7`; provenance, including the weights' md5, is in [docs/results.md](docs/results.md).
 
 ## Results
 
-Shipped detector, eval + eval2 pooled, IoU 0.5, conf 0.16. Per-clip tables, IoU 0.3 and caveats are in
-[docs/results.md](docs/results.md).
+Shipped detector, one run at commit `8a05ac7`, eval + eval2 pooled, IoU 0.5, conf 0.16. Provenance (incl. the
+weights' md5), per-clip tables, IoU 0.3 and caveats: [docs/results.md](docs/results.md).
 
 | band | GT boxes / tracks | det. rate | precision | FA/min | FP/frame | TTFD median (all / entering) | never detected |
 |---|---|---|---|---|---|---|---|
@@ -139,5 +139,3 @@ ground plane (camera tilt, height); (5) check whether truncated tile-edge boxes 
 - reviewing A and C: time budget.
 
 **AI use.** I used Claude for looking things up and to speed up development. All key decisions were mine. I worked in a spec-driven way: a local spec file with the task rules and my decisions, one step per prompt, every decision logged with its reasoning in [docs/decisions.md](docs/decisions.md). The full step-by-step record of how AI was used is in [docs/ai_usage.md](docs/ai_usage.md).
-
-I got quite interested in the task, so I wrote down most of the maths and my reasoning in a short personal note: docs/notes.pdf — in case you'd like to read it.
