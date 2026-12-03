@@ -589,3 +589,21 @@ only for frames where a box exists).
 
 **200-400 m coverage.** Only eval2 has 200-400 m GT (495 boxes, 9 tracks by first appearance), so
 time to first detection at 200-400 m rests on 9 tracks; reported with that caveat.
+
+## 2026-12-03 — The single evaluation run
+
+**What.** At commit `8a05ac7` (clean tree), `weights/vehicle_tiny.pt` (md5 `1c97047f80e7bbc51b5d78bc9b564cb8`,
+477,427 params) was run once on eval and eval2 with `configs/inference.yaml` unchanged (conf 0.16):
+`predict.py --allow-eval` -> `eval_metrics.py` -> `report_results.py` (`docs/results.md`, `docs/results.json`).
+Inference ~205 ms per 4K frame on the RTX 4060 Laptop (full-frame pass + 8 tiles, incl. JPEG decode and merge).
+Nothing (model, threshold, tiling, merge, GT) was changed after seeing the numbers.
+
+**Secondary run.** `runs/baseline_auto/weights/best.pt` with the same inference at its own val threshold (0.45),
+reported as "effect of label review on eval", explicitly not used for any decision. It scores higher than the
+shipped model on eval (pooled 0-400 m detection rate 0.42 vs 0.25 at IoU 0.5), while on val B the two were on par:
+the label review did not transfer into a better detector; the shipped choice stays as fixed beforehand.
+
+**Figures rule.** Per clip, frames round(k * (N - 1) / 6) for k = 1, 3, 5 (eval 25 / 76 / 127, eval2 10 / 30 / 49),
+fixed before rendering. They happen to contain near and far vehicles, misses and false positives.
+**Demo.** eval2 full 12 s (59.94 fps) and eval first 15 s (30 fps), every native frame through the frozen
+inference, 1280 px wide, H.264 CRF 28 (2.8 + 5.0 MB).
