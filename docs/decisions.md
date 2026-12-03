@@ -607,3 +607,21 @@ the label review did not transfer into a better detector; the shipped choice sta
 fixed before rendering. They happen to contain near and far vehicles, misses and false positives.
 **Demo.** eval2 full 12 s (59.94 fps) and eval first 15 s (30 fps), every native frame through the frozen
 inference, 1280 px wide, H.264 CRF 28 (2.8 + 5.0 MB).
+
+## 2026-12-03 — Reporting additions after the eval run (no logic change)
+
+`docs/results.md` now also shows FP/frame and TTFD over **entering** tracks only (first GT box after frame 0),
+next to the original TTFD. Tracks visible in frame 0 are left-censored (their real first appearance is before
+the clip), which biases TTFD towards 0. Caveat added that FPs are banded by predicted size, so small FPs on the
+nadir eval clip land in the 200-400 m row. Matching, banding, threshold and all pre-existing columns are
+unchanged (checked: old columns of `metrics.csv` identical before/after; copies `metrics_before_report_additions.csv`).
+
+## 2026-12-03 — Eval GT and eval predictions committed (reproducibility)
+
+**What.** `.gitignore` exceptions so that the eval metrics can be recomputed from the repo alone, without a GPU,
+frames or videos: `data/labels/gt/` and `data/labels/gt_ignore/` (eval GT, tracks, applied fixes),
+`data/labels/ls/eval_export.json` (2.2 MB, Label Studio export; contains no names or emails, annotator id only),
+`data/frames/manifest.csv` (frame sizes / fps used by the metrics), `runs/eval/*/*.csv|json` (saved predictions
+with score >= 0.01, metrics) and `runs/eval_commit.txt`. About 4 MB in total.
+Checked in a clean copy of tracked + newly unignored files: `eval_metrics.py` (both models) and
+`report_results.py` reproduce `metrics.csv`, `docs/results.md` and `docs/results.json` byte-for-byte.

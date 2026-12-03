@@ -15,8 +15,10 @@ from pathlib import Path
 import pandas as pd
 
 COLS = {"gt": "GT boxes", "tracks": "GT tracks", "tp": "TP", "fp": "FP", "det_rate": "detection rate",
-        "precision": "precision", "fa_per_min": "false alarms / min", "ttfd_median_s": "TTFD median (s)",
-        "tracks_never": "tracks never detected"}
+        "precision": "precision", "fa_per_min": "false alarms / min", "fp_per_frame": "FP / frame",
+        "ttfd_median_s": "TTFD median (s)", "tracks_never": "tracks never detected",
+        "tracks_enter": "entering tracks", "ttfd_enter_median_s": "TTFD entering (s)",
+        "tracks_enter_never": "entering never detected"}
 
 
 def table(m: pd.DataFrame, iou: float) -> str:
@@ -24,7 +26,9 @@ def table(m: pd.DataFrame, iou: float) -> str:
     d["det_rate"] = d["det_rate"].round(3)
     d["precision"] = d["precision"].round(3)
     d["fa_per_min"] = d["fa_per_min"].round(0).astype(int)
+    d["fp_per_frame"] = (d["fp"] / d["frames"]).round(2)
     d["ttfd_median_s"] = d["ttfd_median_s"].round(1)
+    d["ttfd_enter_median_s"] = d["ttfd_enter_median_s"].round(1)
     return d[["clip", "band", *COLS]].rename(columns=COLS).to_markdown(index=False)
 
 
@@ -90,7 +94,8 @@ def main() -> None:
         "false alarms / min = FP * 60 * fps / N_frames with fps = 5 (the PDF formula FP / N_frames * 60 is only "
         "correct at 1 fps). Time to first detection (TTFD): per GT track, band of its first box, time from its "
         "first GT frame to its first matched detection; median over detected tracks, never-detected tracks "
-        "counted separately. Tracks already visible in the first frame are timed from the clip start. "
+        "counted separately. Reported twice: over all tracks, and only over tracks that enter during the clip "
+        "(first appearance after frame 0; see caveats). "
         f"Operating threshold conf = {conf} (argmax F1 on val B).",
         "",
         f"## Shipped detector, IoU 0.5 (primary), conf {conf}",
@@ -119,6 +124,14 @@ def main() -> None:
         "on 9 tracks. eval is entirely 0-200 m; its 200-400 m row has no GT, only FP.",
         "- eval2: partially labelled parked trucks in the yard were deleted from GT rather than completed, so "
         "detections on them count as FP (precision / false alarms at 0-200 and 200-400 m are pessimistic).",
+        "- TTFD is left-censored for tracks already visible in the first frame: their real first appearance is "
+        "before the clip starts, so their TTFD is measured from the clip start and is biased towards 0. "
+        "The \"entering\" columns use only tracks whose first GT box is "
+        "after frame 0, closer to what TTFD is meant to measure; they rest on few tracks "
+        "(200-400 m: 4).",
+        "- FPs are banded by the predicted box size. On the nadir eval clip (all GT 0-200 m) small false "
+        "positives (manholes, signs, people) have the size of a 200-400 m car and land in the 200-400 m row, "
+        "which has no GT there: eval's 200-400 m row is FP-only by construction.",
         "- Distances come from box size with no foreshortening correction (`docs/decisions.md`).",
         "",
         f"## Secondary: detector trained on raw auto labels (baseline_auto), conf {bconf}",

@@ -1,0 +1,31 @@
+{
+  "weights": "runs/baseline_auto/weights/best.pt",
+  "params": 477427,
+  "config": {
+    "weights": "weights/vehicle_tiny.pt",
+    "imgsz": 1280,
+    "tile": 1280,
+    "overlap": 0.2,
+    "full_frame_pass": true,
+    "merge_ios": 0.5,
+    "model_nms_iou": 0.7,
+    "max_det": 1000,
+    "batch": 4,
+    "min_conf": 0.01,
+    "conf": 0.16
+  },
+  "clips": {
+    "eval": {
+      "frames": 153,
+      "boxes": 11828,
+      "s": 30.9,
+      "ms_per_frame": 202.1
+    },
+    "eval2": {
+      "frames": 60,
+      "boxes": 7885,
+      "s": 12.4,
+      "ms_per_frame": 205.9
+    }
+  }
+}

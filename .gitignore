@@ -1,8 +1,26 @@
 # Raw and derived data (large, reproducible from scripts)
 Data_Raw/
-data/
-runs/
 datasets/
+# ...except the small files needed to recompute the eval metrics without a GPU
+# (eval GT, Label Studio export, frame manifest, saved eval predictions; CSV/JSON only)
+data/*
+!data/frames/
+data/frames/*
+!data/frames/manifest.csv
+!data/labels/
+data/labels/*
+!data/labels/gt/
+!data/labels/gt_ignore/
+!data/labels/ls/
+data/labels/ls/*
+!data/labels/ls/eval_export.json
+runs/*
+!runs/eval_commit.txt
+!runs/eval/
+runs/eval/**
+!runs/eval/*/
+!runs/eval/*/*.csv
+!runs/eval/*/*.json
 
 # Environments
 .venv/

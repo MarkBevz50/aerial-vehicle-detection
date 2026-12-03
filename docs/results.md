@@ -34,29 +34,29 @@ conf: 0.16             # operating threshold: argmax F1 over 0-400 m, IoU 0.5, c
 
 ## Definitions
 
-Predictions are matched greedily by score, one-to-one, to **all** GT boxes (including > 400 m), IoU >= 0.5 (primary) or 0.3. Band = `src/geometry.py` range of the box size. TP / FN by the GT box band; FP = unmatched prediction, banded by its own size; predictions matched to > 400 m GT and unmatched > 400 m predictions are not counted. Ignore regions (eval2: 7) are never FN; unmatched predictions on them (IoU or IoS >= 0.5) are not FP. Detection rate = TP / (TP + FN); precision = TP / (TP + FP); false alarms / min = FP * 60 * fps / N_frames with fps = 5 (the PDF formula FP / N_frames * 60 is only correct at 1 fps). Time to first detection (TTFD): per GT track, band of its first box, time from its first GT frame to its first matched detection; median over detected tracks, never-detected tracks counted separately. Tracks already visible in the first frame are timed from the clip start. Operating threshold conf = 0.16 (argmax F1 on val B).
+Predictions are matched greedily by score, one-to-one, to **all** GT boxes (including > 400 m), IoU >= 0.5 (primary) or 0.3. Band = `src/geometry.py` range of the box size. TP / FN by the GT box band; FP = unmatched prediction, banded by its own size; predictions matched to > 400 m GT and unmatched > 400 m predictions are not counted. Ignore regions (eval2: 7) are never FN; unmatched predictions on them (IoU or IoS >= 0.5) are not FP. Detection rate = TP / (TP + FN); precision = TP / (TP + FP); false alarms / min = FP * 60 * fps / N_frames with fps = 5 (the PDF formula FP / N_frames * 60 is only correct at 1 fps). Time to first detection (TTFD): per GT track, band of its first box, time from its first GT frame to its first matched detection; median over detected tracks, never-detected tracks counted separately. Reported twice: over all tracks, and only over tracks that enter during the clip (first appearance after frame 0; see caveats). Operating threshold conf = 0.16 (argmax F1 on val B).
 
 ## Shipped detector, IoU 0.5 (primary), conf 0.16
 
-| clip   | band    |   GT boxes |   GT tracks |   TP |   FP |   detection rate |   precision |   false alarms / min |   TTFD median (s) |   tracks never detected |
-|:-------|:--------|-----------:|------------:|-----:|-----:|-----------------:|------------:|---------------------:|------------------:|------------------------:|
-| eval   | 0-200   |        417 |          12 |  117 |  514 |            0.281 |       0.185 |                 1008 |               1.3 |                       2 |
-| eval   | 200-400 |          0 |           0 |    0 |  211 |          nan     |       0     |                  414 |             nan   |                       0 |
-| eval2  | 0-200   |        253 |          24 |   51 |  136 |            0.202 |       0.273 |                  680 |               0   |                      15 |
-| eval2  | 200-400 |        495 |           9 |  124 |   94 |            0.251 |       0.569 |                  470 |               0.3 |                       1 |
-| pooled | 0-200   |        670 |          36 |  168 |  650 |            0.251 |       0.205 |                  915 |               0.2 |                      17 |
-| pooled | 200-400 |        495 |           9 |  124 |  305 |            0.251 |       0.289 |                  430 |               0.3 |                       1 |
+| clip   | band    |   GT boxes |   GT tracks |   TP |   FP |   detection rate |   precision |   false alarms / min |   FP / frame |   TTFD median (s) |   tracks never detected |   entering tracks |   TTFD entering (s) |   entering never detected |
+|:-------|:--------|-----------:|------------:|-----:|-----:|-----------------:|------------:|---------------------:|-------------:|------------------:|------------------------:|------------------:|--------------------:|--------------------------:|
+| eval   | 0-200   |        417 |          12 |  117 |  514 |            0.281 |       0.185 |                 1008 |         3.36 |               1.3 |                       2 |                10 |                 1.1 |                         2 |
+| eval   | 200-400 |          0 |           0 |    0 |  211 |          nan     |       0     |                  414 |         1.38 |             nan   |                       0 |                 0 |               nan   |                         0 |
+| eval2  | 0-200   |        253 |          24 |   51 |  136 |            0.202 |       0.273 |                  680 |         2.27 |               0   |                      15 |                18 |                 0.1 |                        10 |
+| eval2  | 200-400 |        495 |           9 |  124 |   94 |            0.251 |       0.569 |                  470 |         1.57 |               0.3 |                       1 |                 4 |                 0.6 |                         1 |
+| pooled | 0-200   |        670 |          36 |  168 |  650 |            0.251 |       0.205 |                  915 |         3.05 |               0.2 |                      17 |                28 |                 0.2 |                        12 |
+| pooled | 200-400 |        495 |           9 |  124 |  305 |            0.251 |       0.289 |                  430 |         1.43 |               0.3 |                       1 |                 4 |                 0.6 |                         1 |
 
 ## Shipped detector, IoU 0.3, conf 0.16
 
-| clip   | band    |   GT boxes |   GT tracks |   TP |   FP |   detection rate |   precision |   false alarms / min |   TTFD median (s) |   tracks never detected |
-|:-------|:--------|-----------:|------------:|-----:|-----:|-----------------:|------------:|---------------------:|------------------:|------------------------:|
-| eval   | 0-200   |        417 |          12 |  189 |  442 |            0.453 |       0.3   |                  867 |               0.6 |                       1 |
-| eval   | 200-400 |          0 |           0 |    0 |  211 |          nan     |       0     |                  414 |             nan   |                       0 |
-| eval2  | 0-200   |        253 |          24 |   59 |  129 |            0.233 |       0.314 |                  645 |               0.7 |                      10 |
-| eval2  | 200-400 |        495 |           9 |  137 |   80 |            0.277 |       0.631 |                  400 |               0.2 |                       1 |
-| pooled | 0-200   |        670 |          36 |  248 |  571 |            0.37  |       0.303 |                  804 |               0.6 |                      11 |
-| pooled | 200-400 |        495 |           9 |  137 |  291 |            0.277 |       0.32  |                  410 |               0.2 |                       1 |
+| clip   | band    |   GT boxes |   GT tracks |   TP |   FP |   detection rate |   precision |   false alarms / min |   FP / frame |   TTFD median (s) |   tracks never detected |   entering tracks |   TTFD entering (s) |   entering never detected |
+|:-------|:--------|-----------:|------------:|-----:|-----:|-----------------:|------------:|---------------------:|-------------:|------------------:|------------------------:|------------------:|--------------------:|--------------------------:|
+| eval   | 0-200   |        417 |          12 |  189 |  442 |            0.453 |       0.3   |                  867 |         2.89 |               0.6 |                       1 |                10 |                 0.4 |                         1 |
+| eval   | 200-400 |          0 |           0 |    0 |  211 |          nan     |       0     |                  414 |         1.38 |             nan   |                       0 |                 0 |               nan   |                         0 |
+| eval2  | 0-200   |        253 |          24 |   59 |  129 |            0.233 |       0.314 |                  645 |         2.15 |               0.7 |                      10 |                18 |                 0.2 |                         8 |
+| eval2  | 200-400 |        495 |           9 |  137 |   80 |            0.277 |       0.631 |                  400 |         1.33 |               0.2 |                       1 |                 4 |                 0.2 |                         1 |
+| pooled | 0-200   |        670 |          36 |  248 |  571 |            0.37  |       0.303 |                  804 |         2.68 |               0.6 |                      11 |                28 |                 0.2 |                         9 |
+| pooled | 200-400 |        495 |           9 |  137 |  291 |            0.277 |       0.32  |                  410 |         1.37 |               0.2 |                       1 |                 4 |                 0.2 |                         1 |
 
 ## mAP (bonus), 0-400 m, all predictions with score >= 0.01
 
@@ -75,6 +75,8 @@ Predictions are matched greedily by score, one-to-one, to **all** GT boxes (incl
 
 - 200-400 m GT exists only in eval2 (495 boxes, 9 tracks by first appearance); TTFD at 200-400 m rests on 9 tracks. eval is entirely 0-200 m; its 200-400 m row has no GT, only FP.
 - eval2: partially labelled parked trucks in the yard were deleted from GT rather than completed, so detections on them count as FP (precision / false alarms at 0-200 and 200-400 m are pessimistic).
+- TTFD is left-censored for tracks already visible in the first frame: their real first appearance is before the clip starts, so their TTFD is measured from the clip start and is biased towards 0. The "entering" columns use only tracks whose first GT box is after frame 0, closer to what TTFD is meant to measure; they rest on few tracks (200-400 m: 4).
+- FPs are banded by the predicted box size. On the nadir eval clip (all GT 0-200 m) small false positives (manholes, signs, people) have the size of a 200-400 m car and land in the 200-400 m row, which has no GT there: eval's 200-400 m row is FP-only by construction.
 - Distances come from box size with no foreshortening correction (`docs/decisions.md`).
 
 ## Secondary: detector trained on raw auto labels (baseline_auto), conf 0.45
@@ -83,14 +85,14 @@ Predictions are matched greedily by score, one-to-one, to **all** GT boxes (incl
 
 IoU 0.5:
 
-| clip   | band    |   GT boxes |   GT tracks |   TP |   FP |   detection rate |   precision |   false alarms / min |   TTFD median (s) |   tracks never detected |
-|:-------|:--------|-----------:|------------:|-----:|-----:|-----------------:|------------:|---------------------:|------------------:|------------------------:|
-| eval   | 0-200   |        417 |          12 |  313 |  421 |            0.751 |       0.426 |                  825 |               0   |                       0 |
-| eval   | 200-400 |          0 |           0 |    0 |  123 |          nan     |       0     |                  241 |             nan   |                       0 |
-| eval2  | 0-200   |        253 |          24 |   54 |   93 |            0.213 |       0.367 |                  465 |               0.2 |                      14 |
-| eval2  | 200-400 |        495 |           9 |  125 |   16 |            0.253 |       0.887 |                   80 |               0   |                       2 |
-| pooled | 0-200   |        670 |          36 |  367 |  514 |            0.548 |       0.417 |                  724 |               0   |                      14 |
-| pooled | 200-400 |        495 |           9 |  125 |  139 |            0.253 |       0.473 |                  196 |               0   |                       2 |
+| clip   | band    |   GT boxes |   GT tracks |   TP |   FP |   detection rate |   precision |   false alarms / min |   FP / frame |   TTFD median (s) |   tracks never detected |   entering tracks |   TTFD entering (s) |   entering never detected |
+|:-------|:--------|-----------:|------------:|-----:|-----:|-----------------:|------------:|---------------------:|-------------:|------------------:|------------------------:|------------------:|--------------------:|--------------------------:|
+| eval   | 0-200   |        417 |          12 |  313 |  421 |            0.751 |       0.426 |                  825 |         2.75 |               0   |                       0 |                10 |                 0   |                         0 |
+| eval   | 200-400 |          0 |           0 |    0 |  123 |          nan     |       0     |                  241 |         0.8  |             nan   |                       0 |                 0 |               nan   |                         0 |
+| eval2  | 0-200   |        253 |          24 |   54 |   93 |            0.213 |       0.367 |                  465 |         1.55 |               0.2 |                      14 |                18 |                 0.1 |                        10 |
+| eval2  | 200-400 |        495 |           9 |  125 |   16 |            0.253 |       0.887 |                   80 |         0.27 |               0   |                       2 |                 4 |                 0.3 |                         2 |
+| pooled | 0-200   |        670 |          36 |  367 |  514 |            0.548 |       0.417 |                  724 |         2.41 |               0   |                      14 |                28 |                 0   |                        10 |
+| pooled | 200-400 |        495 |           9 |  125 |  139 |            0.253 |       0.473 |                  196 |         0.65 |               0   |                       2 |                 4 |                 0.3 |                         2 |
 
 mAP, 0-400 m:
 

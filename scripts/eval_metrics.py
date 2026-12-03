@@ -17,7 +17,9 @@ Metrics per band (0-200, 200-400, and 0-400 = both):
     detection rate = TP / (TP + FN), precision = TP / (TP + FP), F1
     false alarms / min = FP * 60 * fps / N_frames   (fps = extraction fps of the clip, manifest)
     time to first detection: per GT track (band = band of its first box), (first frame with a matched box of the
-        track - first frame of the track) / fps; median over detected tracks; never-detected tracks are counted
+        track - first frame of the track) / fps; median over detected tracks; never-detected tracks are counted;
+        also reported only for tracks entering after the first frame of the clip (tracks visible in frame 0 are
+        left-censored: their true first appearance is unknown)
     AP (bonus): area under the precision envelope of the score-ranked TP/FP list of the band (all-point),
         all saved predictions (score >= min_conf); "mAP@0.5" = AP at IoU 0.5 (one class)
 --with-far adds a > 400 m band (TP = matched to > 400 m GT, FP = unmatched > 400 m predictions), for val diagnostics.
@@ -122,6 +124,7 @@ def band_metrics(items: list[tuple[dict, pd.DataFrame]], conf: float, bands: lis
     """items: [(clip dict, matched preds)]; counts pooled over items."""
     tp = fp = n_gt = n_frames = 0
     seconds, ttfd, never, n_tracks = 0.0, [], 0, 0
+    ttfd_e, never_e, n_tracks_e = [], 0, 0  # tracks entering after the first frame of the clip
     ap_conf, ap_tp = [], []
     for c, p in items:
         gt = c["gt"]
@@ -138,15 +141,22 @@ def band_metrics(items: list[tuple[dict, pd.DataFrame]], conf: float, bands: lis
         fp += int((is_fp & sel).sum())
         # time to first detection, band of the track = band of its first box
         hit = set(p.loc[sel & (p["gt_row"] >= 0), "gt_row"])
+        f_first = int(c["frames"]["frame_idx"].min())
         for _, g in gt.sort_values("frame_idx").groupby("track_id"):
             if g["band"].iloc[0] not in bands:
                 continue
+            enters = int(g["frame_idx"].iloc[0]) > f_first
             n_tracks += 1
+            n_tracks_e += enters
             det = g.loc[g.index.isin(hit), "frame_idx"]
             if det.empty:
                 never += 1
+                never_e += enters
             else:
-                ttfd.append((det.min() - g["frame_idx"].iloc[0]) / c["fps"])
+                t = (det.min() - g["frame_idx"].iloc[0]) / c["fps"]
+                ttfd.append(t)
+                if enters:
+                    ttfd_e.append(t)
     prec = tp / (tp + fp) if tp + fp else float("nan")
     dr = tp / n_gt if n_gt else float("nan")
     f1 = 2 * prec * dr / (prec + dr) if tp else 0.0
@@ -154,7 +164,9 @@ def band_metrics(items: list[tuple[dict, pd.DataFrame]], conf: float, bands: lis
             "det_rate": dr, "precision": prec, "f1": f1, "fa_per_min": fp * 60 / seconds,
             "ap": ap_score(np.concatenate(ap_conf), np.concatenate(ap_tp), n_gt),
             "tracks": n_tracks, "tracks_detected": n_tracks - never, "tracks_never": never,
-            "ttfd_median_s": float(np.median(ttfd)) if ttfd else float("nan")}
+            "ttfd_median_s": float(np.median(ttfd)) if ttfd else float("nan"),
+            "tracks_enter": n_tracks_e, "tracks_enter_never": never_e,
+            "ttfd_enter_median_s": float(np.median(ttfd_e)) if ttfd_e else float("nan")}
 
 
 def main() -> None:
