@@ -1,0 +1,13 @@
+# Frozen inference settings of the shipped detector (scripts/predict.py, scripts/eval_metrics.py).
+# Chosen on train/val data only (hard rule 1); never changed after looking at eval.
+weights: weights/vehicle_tiny.pt   # = runs/clean/weights/best.pt (epoch 19, best val mAP@0.5 on clean B)
+imgsz: 1280            # network input = tile size (training resolution)
+tile: 1280             # tiling as in auto-labelling / dataset (src/tiling.py)
+overlap: 0.2
+full_frame_pass: true  # plus one downscaled full-frame pass, as in auto-labelling
+merge_ios: 0.5         # class-agnostic greedy NMS across tiles, suppress if intersection / smaller box > 0.5
+model_nms_iou: 0.7     # Ultralytics per-tile NMS IoU (default)
+max_det: 1000
+batch: 4               # crops per forward pass (speed only)
+min_conf: 0.01         # predictions saved down to this score (AP, threshold sweep)
+conf: 0.16             # operating threshold: argmax F1 over 0-400 m, IoU 0.5, clean val B

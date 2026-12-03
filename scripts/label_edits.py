@@ -118,6 +118,25 @@ def main() -> None:
           "(not counted as removed). Review inputs: `docs/label_review/`.", "",
           df.to_markdown(index=False), "", "Per range band (band of the auto box for removed/fixed, of the clean box "
           "for added):", "", bdf.to_markdown(index=False), ""]
+    # Eval GT fixes applied on top of the Label Studio export (docs/label_review/eval_gt_fixes.csv); their box
+    # effects are already inside the counts above, this lists them explicitly.
+    fx = []
+    rel = args.labels_root / "gt" / "fixes_applied_relabel.csv"
+    trk = args.labels_root / "gt" / "fixes_applied_tracks.csv"
+    if rel.exists():
+        r = pd.read_csv(rel)
+        fx += [{"clip": c, "fix": f"relabel -> {t}", "count": len(g), "boxes": len(g)}
+               for (c, t), g in r.groupby(["clip", "to"])]
+    if trk.exists():
+        t = pd.read_csv(trk)
+        fx += [{"clip": c, "fix": a, "count": len(g), "boxes": int(g["boxes"].sum())}
+               for (c, a), g in t.groupby(["clip", "action"])]
+    if rel.exists() or trk.exists():
+        md += ["## Eval GT fixes (`docs/label_review/eval_gt_fixes.csv`)", "",
+               "Applied after the Label Studio export (`ls_import_gt.py`: relabel; `gt_tracks.py`: delete_track, "
+               "merge_tracks). Box effects are included in the table above; merge_tracks changes track ids only.", "",
+               pd.DataFrame(fx, columns=["clip", "fix", "count", "boxes"]).to_markdown(index=False)
+               if fx else "No fixes applied.", ""]
     args.out.write_text("\n".join(md), encoding="utf-8")
     print(df.to_string(index=False))
     print(f"-> {args.out}")

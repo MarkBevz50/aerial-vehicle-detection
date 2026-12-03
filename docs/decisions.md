@@ -491,3 +491,77 @@ exhausted while Label Studio and a browser were open next to training). After a 
 `C:\pagefile.sys` 8,000-12,000 MB (commit limit 39 GB; the intended 16-32 GB on D: did not apply).
 Logs: `runs/clean.log` (epochs 1-35), first resume (36-40), `runs/clean_resume2.log` (41-75);
 `runs/clean/results_before_resume2.csv` is a copy of results.csv taken before the second resume.
+
+## 2026-12-03 — Eval GT fixes file instead of reopening Label Studio
+
+**What.** `docs/label_review/eval_gt_fixes.csv` holds corrections applied on top of the LS export:
+`relabel,<clip>,<region_id>,vehicle|ignore|delete` (in `ls_import_gt.py`, before validation),
+`delete_track,<clip>,<track_id>` and `merge_tracks,<clip>,<track_a>,<track_b>` (in `gt_tracks.py`, after tracking;
+b inherits a's id; merging tracks that share a frame is an error). Unknown region / track ids fail loudly.
+Applied fixes are logged (`data/labels/gt/fixes_applied_*.csv`) and listed in `docs/label_edits.md`.
+Order: `ls_import_gt.py` -> `gt_tracks.py` -> `label_edits.py`.
+
+**Why.** Label Studio + browser next to training exhausted RAM once (clean run crash after epoch 40); a text file
+of fixes is reviewable in git and replayable. `gt/<clip>.csv` (the import) is never modified, so re-running the
+tracker gives the same ids and the fixes stay valid; if the export changes, track ids may shift and the
+track fixes must be re-checked against the new sheets.
+
+## 2026-12-03 — Clean run result and the effect of label review (val B)
+
+**What.** The clean run (reviewed labels, recipe identical to baseline_auto) finished 75 epochs. Best val
+mAP@0.5 during training: clean 0.148 at epoch 19 (last 0.084), baseline_auto 0.144 at epoch 50 (last 0.109).
+These curves are not comparable: baseline_auto was validated on raw auto labels of B, clean on reviewed ones.
+Fair comparison: both `best.pt` on the **reviewed** labels of B, full frames, the same tiled inference
+(`scripts/predict.py`), each at its own F1-optimal threshold, 0-400 m, IoU 0.5 (full table: `docs/val_results.md`):
+
+| trained on | conf | precision | recall | F1 | AP@0.5 | 200-400 m recall |
+|---|---|---|---|---|---|---|
+| auto labels | 0.45 | 0.639 | 0.225 | 0.333 | 0.246 | 0.312 |
+| reviewed labels | 0.16 | 0.575 | 0.229 | 0.328 | 0.217 | 0.329 |
+
+**Reading.** Label review gave no measurable gain on val B: the two models are within noise (one val clip,
+157 frames, ~50 GT tracks at 0-400 m). Both fail at 0-200 m on B (recall 3-5 %) and detect only 4 of 50 tracks;
+most 0-400 m TPs come from a single long track. The limit is the train -> val domain gap (train-tile P/R ~0.8,
+see the baseline diagnosis), not label noise. The clean val curve is noisy (0.148 at epoch 19, 0.11-0.12 later),
+so its best epoch is partly selection luck on B.
+
+## 2026-12-03 — Shipped detector, operating threshold, frozen inference
+
+**Shipped model** = `runs/clean/weights/best.pt` (epoch 19), copied to `weights/vehicle_tiny.pt`, 477,427
+params (`configs/tiny_p2p4.yaml`, unchanged). Decided before any eval number was computed: the detector has
+never been run on eval / eval2. Reason: it is the model of the full pipeline (auto-label -> review -> train),
+and on val it is on par with the baseline (above), so there is no val evidence against it.
+
+**Confidence threshold = 0.16.** Rule: argmax F1 over GT boxes at 0-400 m, IoU 0.5, on the reviewed labels of
+val B (`eval_metrics.py --sweep-conf`, grid 0.01-0.95 step 0.01; sweep saved to `runs/clean/preds/conf_sweep.csv`).
+F1 is flat around the peak (0.305 at 0.11, 0.328 at 0.16, 0.316 at 0.21). Alternatives: a fixed 0.25
+(Ultralytics default; F1 0.30 here) or a precision target (would need a false-alarm budget we do not have).
+
+**Frozen inference** (`configs/inference.yaml`): full-frame pass + 1280 px tiles, overlap 0.2, imgsz 1280,
+Ultralytics per-tile NMS IoU 0.7, cross-tile merge = class-agnostic greedy NMS with IoS > 0.5, max_det 1000,
+conf 0.16. Identical to the auto-labelling tiling / merge (`nms_ios` moved to `src/tiling.py`, shared).
+`scripts/predict.py` refuses eval clips without `--allow-eval`; nothing in this file may change after eval.
+
+## 2026-12-03 — Eval metric implementation (`scripts/eval_metrics.py`)
+
+Predictions are matched (greedy by score, one-to-one, IoU >= 0.5; 0.3 secondary) to **all** GT boxes including
+> 400 m, then banded: TP / FN by the GT box band, FP (unmatched predictions) by the predicted box band; a
+prediction matched to > 400 m GT is not an FP; unmatched > 400 m predictions are dropped. Ignore regions are
+never FN; unmatched predictions overlapping them (IoU or IoS >= 0.5) are not FP. Per band 0-200 / 200-400 /
+0-400: detection rate, precision, F1, false alarms/min = FP * 60 * fps / N_frames (extraction fps, 5),
+time to first detection = median over detected GT tracks (band of the first box) of (first matched frame - first
+GT frame) / fps, never-detected tracks reported as a count; AP@0.5 (all-point, all predictions >= 0.01) as bonus.
+Per clip and pooled (FA/min over the summed duration). Tested on val B only.
+
+## 2026-12-03 — Why near (0-200 m) recall on val B is ~3 % (diagnostic, val only)
+
+`scripts/check_near.py` on B frames 0 / 5 / 10 / 14 (output `runs/clean/preds/check_near/`): for every 0-200 m
+GT box the best IoU among the **raw** predictions (all tiles + full-frame pass, before the IoS merge, any score
+>= 0.01) is <= 0.20, so the merge step removes nothing relevant: the model never fires on these vehicles.
+Cause is viewpoint, not size: B is a low-oblique, almost horizontal shot; its "near" vehicles are parked cars
+seen from the side in front of houses (dark, partly occluded, long-thin boxes, e.g. T2 80x25 px), while
+near-band vehicles in train (A / C / D) are seen top-down or steeply from above on roads. Cars on B's road,
+seen from above, are detected. The size-based distance is also least reliable for these side-on boxes
+(see "oblique foreshortening"). Consequence: the val near-band numbers measure a viewpoint the training data
+does not contain; noted as a limitation and a "What next" item (more low-oblique training footage).
+No setting was changed because of this check.

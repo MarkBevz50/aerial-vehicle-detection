@@ -1,0 +1,7 @@
+# Eval GT fixes, applied on top of the Label Studio export (data/labels/ls/eval_export.json).
+# One action per line, '#' starts a comment:
+#   relabel,<clip>,<region_id>,vehicle|ignore|delete      (scripts/ls_import_gt.py)
+#   delete_track,<clip>,<track_id>                         (scripts/gt_tracks.py; GT error, removes all its boxes)
+#   merge_tracks,<clip>,<track_a>,<track_b>                (scripts/gt_tracks.py; b gets a's id: split at frame edge)
+# Track ids refer to the output of scripts/gt_tracks.py on the current import.
+relabel,eval2,b537_t28,delete   # concrete pipe (data/labels/review/b537_t28.jpg)

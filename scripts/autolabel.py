@@ -33,7 +33,7 @@ import pandas as pd
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.tiling import tile_grid  # noqa: E402
+from src.tiling import nms_ios, tile_grid  # noqa: E402
 
 YOLO_KEEP = {"car", "bus", "truck"}
 OWL_QUERIES = ["car", "van", "truck", "bus", "auto rickshaw"]
@@ -41,24 +41,6 @@ OWL_MODEL = "google/owlv2-base-patch16-ensemble"
 
 
 # ---------------------------------------------------------------- shared tiling / merging
-def nms_ios(boxes: np.ndarray, scores: np.ndarray, thr: float) -> np.ndarray:
-    """Greedy class-agnostic NMS; suppress when intersection / smaller-box area > thr."""
-    order = np.argsort(-scores)
-    area = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
-    keep = []
-    while order.size:
-        i, rest = order[0], order[1:]
-        keep.append(i)
-        ix1 = np.maximum(boxes[i, 0], boxes[rest, 0])
-        iy1 = np.maximum(boxes[i, 1], boxes[rest, 1])
-        ix2 = np.minimum(boxes[i, 2], boxes[rest, 2])
-        iy2 = np.minimum(boxes[i, 3], boxes[rest, 3])
-        inter = np.clip(ix2 - ix1, 0, None) * np.clip(iy2 - iy1, 0, None)
-        ios = inter / np.maximum(np.minimum(area[i], area[rest]), 1e-6)
-        order = rest[ios <= thr]
-    return np.array(keep, dtype=int)
-
-
 def label_frame(backend, img_rgb: np.ndarray, args) -> tuple[list[dict], int]:
     """Full frame + tiles -> merged boxes. Returns (boxes, number of forward passes)."""
     h, w = img_rgb.shape[:2]
