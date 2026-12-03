@@ -21,11 +21,13 @@ import pandas as pd
 
 LABEL_CONFIG = """<View>
   <Header value="Box every vehicle (car, van, truck, bus, auto-rickshaw); not motorcycles, bicycles, standalone trailers, cones.
-  'check' boxes are uncertain pre-annotations: relabel as vehicle or delete. No 'check' may remain."/>
+  'check' boxes are uncertain pre-annotations: relabel as vehicle or delete. No 'check' may remain.
+  'ignore' marks ambiguous regions (never a miss; detections there are neither TP nor FP)."/>
   <Image name="image" value="$image" zoom="true" zoomControl="true" rotateControl="false"/>
   <RectangleLabels name="label" toName="image" strokeWidth="1" opacity="0.15">
     <Label value="vehicle" background="#ffd400" hotkey="1"/>
     <Label value="check" background="#ff2d55" hotkey="2"/>
+    <Label value="ignore" background="#9e9e9e"/>
   </RectangleLabels>
 </View>
 """

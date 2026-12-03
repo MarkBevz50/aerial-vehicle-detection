@@ -462,3 +462,32 @@ Config `configs/ls_vehicle.xml`.
 **Why.** Hard rule 1: eval GT starts from the two auto-labelers, never from our detector. The same policy as
 train/val gives a comparable "before review" snapshot for the added/removed/fixed counts. Box-level review in LS
 (not track sheets) because eval GT must be exact: it defines every reported metric.
+
+## 2026-12-03 — Clean run interrupted (power outage) and resumed
+
+The clean run stopped after epoch 35 and was resumed from `runs/clean/weights/last.pt`
+(`python scripts/train.py --resume ...`); epochs 36+ continue in the same `results.csv`. Ultralytics does not save
+the augmentation / dataloader RNG state, so the resumed run is **not bit-for-bit reproducible** (same recipe,
+different random stream after epoch 35). The `time` column of `results.csv` restarts at the resume
+(epoch 35: 4,486 s, epoch 36: 177 s), so total training time = sum of both sessions.
+
+## 2026-12-03 — Eval GT: `ignore` regions
+
+**What.** A third label `ignore` (added in the Label Studio UI during review; `configs/ls_vehicle.xml` updated)
+marks ambiguous regions. Metric rule (to be implemented in the eval script):
+- an ignore box is never counted as a miss (FN);
+- an unmatched prediction that overlaps an ignore box with IoU >= 0.5 or IoS >= 0.5
+  (intersection over the smaller box) is neither TP nor FP.
+Matching to `vehicle` GT happens first; ignore only absorbs predictions left unmatched.
+
+**Why.** Some objects cannot be decided from the pixels (heavily occluded, partly out of frame, motorcycle vs
+small car at range). Forcing a decision either way would make the metrics depend on a coin flip.
+
+**Alternatives.** Drop the frames (loses the other vehicles in them); label them vehicle / not vehicle anyway.
+
+**Second interruption.** The clean run died again after epoch 40: cv2 "Insufficient memory" (system RAM / commit
+exhausted while Label Studio and a browser were open next to training). After a reboot it was resumed from
+`last.pt` (epoch 40) with LS and the browser closed; again not bit-for-bit reproducible. Page file at that point:
+`C:\pagefile.sys` 8,000-12,000 MB (commit limit 39 GB; the intended 16-32 GB on D: did not apply).
+Logs: `runs/clean.log` (epochs 1-35), first resume (36-40), `runs/clean_resume2.log` (41-75);
+`runs/clean/results_before_resume2.csv` is a copy of results.csv taken before the second resume.
