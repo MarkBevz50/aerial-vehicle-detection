@@ -1,7 +1,8 @@
 """Apply the track-level review: reject lists + gap interpolation -> clean labels.
 
 For each clip:
-    1. read <labels-dir>/tracks/<clip>.csv (boxes with track_id) and <labels-dir>/review/<clip>_reject.txt
+    1. read <labels-dir>/tracks/<clip>.csv (boxes with track_id) and <clip>_reject.txt from the first of
+       --review-dirs that has it (default: data/labels/review, then the committed copy in docs/label_review)
        (rejected track ids, one per line, '#' comments allowed; an empty file = accept all; a missing file
        is an error, so an unreviewed clip is never silently accepted);
     2. drop every box of a rejected track; keep every box of the other tracks (incl. SINGLE-MID boxes of
@@ -43,6 +44,18 @@ def read_rejects(path: Path, valid: set[int]) -> set[int]:
     return ids
 
 
+def find_reject_file(clip: str, dirs: list[Path]) -> Path:
+    """First existing <clip>_reject.txt in dirs; warns if a later copy differs from the one used."""
+    found = [d / f"{clip}_reject.txt" for d in dirs if (d / f"{clip}_reject.txt").exists()]
+    if not found:
+        raise SystemExit(f"ERROR: no {clip}_reject.txt in {[str(d) for d in dirs]} "
+                         "(create it; an empty file means 'accept all tracks')")
+    for other in found[1:]:
+        if other.read_bytes() != found[0].read_bytes():
+            print(f"  WARNING: {other} differs from {found[0]} (using the latter)")
+    return found[0]
+
+
 def interpolate(df: pd.DataFrame, frames: pd.DataFrame, max_gap: int) -> pd.DataFrame:
     """Linear box interpolation for gaps of 1..max_gap missing frames inside each track."""
     pos_of = {f: i for i, f in enumerate(frames["frame_idx"])}
@@ -71,6 +84,9 @@ def main() -> None:
     ap.add_argument("--clips-cfg", type=Path, default=Path("configs") / "clips.yaml")
     ap.add_argument("--manifest", type=Path, default=Path("data") / "frames" / "manifest.csv")
     ap.add_argument("--labels-dir", type=Path, default=Path("data") / "labels")
+    ap.add_argument("--review-dirs", type=Path, nargs="+",
+                    default=[Path("data") / "labels" / "review", Path("docs") / "label_review"],
+                    help="folders searched in order for <clip>_reject.txt")
     ap.add_argument("--max-gap", type=int, default=2, help="interpolate gaps of up to this many missing frames")
     args = ap.parse_args()
 
@@ -83,7 +99,9 @@ def main() -> None:
     for clip in clips:
         df = pd.read_csv(args.labels_dir / "tracks" / f"{clip}.csv")
         tracks = pd.read_csv(args.labels_dir / "tracks" / f"{clip}_tracks.csv")
-        rejects = read_rejects(args.labels_dir / "review" / f"{clip}_reject.txt", set(tracks["track_id"]))
+        reject_file = find_reject_file(clip, args.review_dirs)
+        rejects = read_rejects(reject_file, set(tracks["track_id"]))
+        print(f"  {clip}: rejects from {reject_file}")
         not_high = sorted(set(tracks.loc[tracks["track_id"].isin(rejects) & (tracks["priority"] != "HIGH"),
                                          "track_id"]))
         if not_high:
