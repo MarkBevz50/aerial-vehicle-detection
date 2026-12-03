@@ -9,9 +9,9 @@ Per frame, auto and clean boxes are matched one-to-one by IoU (>= 0.5); `fixed` 
 | B      | clean         |   2174 |       1828 |        1632 |       0 |       542 |     196 |        0 |           0 |
 | C      | clean         |   2277 |       2310 |        2277 |       0 |         0 |      33 |        0 |           0 |
 | D      | clean         |   6551 |       4550 |        4246 |       1 |      2304 |     303 |        0 |           0 |
-| eval   | gt            |    421 |        421 |         345 |      60 |        16 |      16 |        0 |           0 |
-| eval2  | gt            |   2569 |       2059 |        1883 |      37 |       647 |     139 |        7 |           2 |
-| TOTAL  | nan           |  17405 |      14719 |       13796 |      98 |      3509 |     825 |        7 |           2 |
+| eval   | gt            |    421 |        417 |         342 |      60 |        19 |      15 |        0 |           0 |
+| eval2  | gt            |   2569 |       2005 |        1829 |      37 |       701 |     139 |        7 |           2 |
+| TOTAL  | nan           |  17405 |      14661 |       13739 |      98 |      3566 |     824 |        7 |           2 |
 
 Per range band (band of the auto box for removed/fixed, of the clean box for added):
 
@@ -29,12 +29,12 @@ Per range band (band of the auto box for removed/fixed, of the clean box for add
 | D      | 0-200   |      1687 |     217 |       1 |
 | D      | 200-400 |       534 |      86 |       0 |
 | D      | >400    |        83 |       0 |       0 |
-| eval   | 0-200   |        16 |      16 |      60 |
+| eval   | 0-200   |        19 |      15 |      60 |
 | eval   | 200-400 |         0 |       0 |       0 |
 | eval   | >400    |         0 |       0 |       0 |
-| eval2  | 0-200   |       275 |      12 |      28 |
-| eval2  | 200-400 |       276 |      22 |       9 |
-| eval2  | >400    |        96 |     105 |       0 |
+| eval2  | 0-200   |       292 |      12 |      28 |
+| eval2  | 200-400 |       302 |      22 |       9 |
+| eval2  | >400    |       107 |     105 |       0 |
 
 ## Eval GT fixes (`docs/label_review/eval_gt_fixes.csv`)
 
@@ -43,3 +43,7 @@ Applied after the Label Studio export (`ls_import_gt.py`: relabel; `gt_tracks.py
 | clip   | fix               |   count |   boxes |
 |:-------|:------------------|--------:|--------:|
 | eval2  | relabel -> delete |       1 |       1 |
+| eval   | delete_track      |       4 |       4 |
+| eval   | merge_tracks      |       3 |      60 |
+| eval2  | delete_track      |      43 |      54 |
+| eval2  | merge_tracks      |       1 |      14 |

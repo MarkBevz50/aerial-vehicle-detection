@@ -5,3 +5,55 @@
 #   merge_tracks,<clip>,<track_a>,<track_b>                (scripts/gt_tracks.py; b gets a's id: split at frame edge)
 # Track ids refer to the output of scripts/gt_tracks.py on the current import.
 relabel,eval2,b537_t28,delete   # concrete pipe (data/labels/review/b537_t28.jpg)
+# Track fixes from the review of data/labels/review/sheets/eval_tracks/ (2026-12-03)
+merge_tracks,eval,3,4
+merge_tracks,eval,7,9
+merge_tracks,eval,17,18
+delete_track,eval,5
+delete_track,eval,13
+merge_tracks,eval2,77,80
+delete_track,eval2,22
+delete_track,eval2,33
+delete_track,eval2,36
+delete_track,eval2,39
+delete_track,eval2,45
+delete_track,eval2,52
+delete_track,eval2,55
+delete_track,eval2,58
+delete_track,eval2,60
+delete_track,eval2,63
+delete_track,eval2,64
+delete_track,eval2,67
+delete_track,eval2,68
+delete_track,eval2,69
+delete_track,eval2,70
+delete_track,eval2,73
+delete_track,eval2,82
+delete_track,eval2,83
+delete_track,eval2,85
+delete_track,eval2,92
+delete_track,eval2,107
+delete_track,eval2,113
+delete_track,eval2,116
+delete_track,eval2,118
+delete_track,eval2,46
+delete_track,eval2,48
+delete_track,eval2,87
+delete_track,eval2,112
+delete_track,eval2,40
+delete_track,eval2,62
+delete_track,eval2,75
+delete_track,eval2,79
+delete_track,eval2,96
+delete_track,eval2,97
+delete_track,eval2,105
+delete_track,eval2,61
+delete_track,eval2,72
+delete_track,eval2,81
+delete_track,eval2,104
+delete_track,eval,10
+delete_track,eval,11
+delete_track,eval2,88
+delete_track,eval2,91
+delete_track,eval2,93
+delete_track,eval2,100

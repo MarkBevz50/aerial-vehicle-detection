@@ -565,3 +565,27 @@ seen from above, are detected. The size-based distance is also least reliable fo
 (see "oblique foreshortening"). Consequence: the val near-band numbers measure a viewpoint the training data
 does not contain; noted as a limitation and a "What next" item (more low-oblique training footage).
 No setting was changed because of this check.
+
+## 2026-12-03 — Eval GT track review applied
+
+**What.** After reviewing the GT track sheets (`data/labels/review/sheets/eval_tracks/`), 51 track fixes were
+added to `docs/label_review/eval_gt_fixes.csv` (52 fixes in total with the `b537_t28` relabel):
+eval: 3 merges (vehicles entering at the top edge split into 2 tracks: 3+4, 7+9, 17+18), 4 deleted tracks
+(5, 10, 11, 13: not vehicles); eval2: 1 merge (77+80), 43 deleted tracks (54 boxes: pipes, tent, blobs, road
+furniture, and the cases below). Checked before applying: no duplicate lines, no unknown ids, no id used twice,
+merged tracks share no frame. Final GT: eval 417 boxes / 12 tracks (all 0-200 m); eval2 2,005 boxes
+(253 / 495 / 1,257 at 0-200 / 200-400 / > 400 m), 74 tracks (24 / 9 / 41), 7 ignore regions.
+Remaining flags: eval T3, T15 size jump (cropped first box at the frame edge, real vehicles); eval2 15 short
+tracks, 14 of them > 400 m (not reported) and T95 (0-200 m, 2 boxes at the end of the clip).
+
+**Known limitation — parked trucks in the eval2 yard.** Tracks 40, 62, 75, 79, 96, 97, 105 are parked trucks /
+trailers in the yard that were labelled only on some frames (the auto-labelers fired intermittently). They were
+**deleted rather than completed**: completing them would mean hand-drawing boxes on frames where neither
+labeler fired, on objects where the vehicle / standalone-trailer distinction is unclear. Consequence: detector
+predictions on these trucks count as false positives (precision and FA/min at 0-200 / 200-400 m are
+pessimistic for eval2). Alternative not taken: mark them as `ignore` regions on every frame (would need a new
+Label Studio pass, which we avoid during training-free CPU work; can be done later through `relabel` fixes
+only for frames where a box exists).
+
+**200-400 m coverage.** Only eval2 has 200-400 m GT (495 boxes, 9 tracks by first appearance), so
+time to first detection at 200-400 m rests on 9 tracks; reported with that caveat.
